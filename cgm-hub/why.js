@@ -24,11 +24,12 @@
   const PICK = {
     stress: ['😰', 'Stress'], sick: ['🤒', 'Sick'], alcohol: ['🍷', 'Alcohol'], atemore: ['🍪', 'Ate extra'], ateless: ['🍽️', 'Ate less than dosed for'],
     veggies: ['🥦', 'Veggies first'], unlogged: ['📝', 'Forgot to log something'], unknown: ['❓', 'Nothing I can think of'],
+    sensorerr: ['📍', 'Sensor error / compression'],
   };
   // what to offer, by direction: a short row first, the rest behind "More"
   const PICKS = {
-    spike: { main: ['stress', 'sick', 'alcohol', 'atemore'], more: ['unlogged', 'latebolus', 'exercise', 'sleep', 'highfat', 'veggies'] },
-    dip: { main: ['ateless', 'exercise', 'alcohol', 'sick'], more: ['unlogged', 'stress', 'sleep', 'veggies', 'highfat'] },
+    spike: { main: ['sensorerr', 'stress', 'sick', 'alcohol', 'atemore'], more: ['unlogged', 'latebolus', 'exercise', 'sleep', 'highfat', 'veggies'] },
+    dip: { main: ['sensorerr', 'ateless', 'exercise', 'alcohol', 'sick'], more: ['unlogged', 'stress', 'sleep', 'veggies', 'highfat'] },
   };
   const TOD = { night: '🌙 Overnight', morning: '🌅 Morning', afternoon: '☀️ Afternoon', evening: '🌆 Evening', late: '🌃 Late night' };
   const TOD_HOURS = { night: [0, 6], morning: [6, 11], afternoon: [11, 17], evening: [17, 22], late: [22, 24] };

@@ -366,8 +366,39 @@
     const pts = C.entries.filter((e) => Date.now() - e.t < 12 * HOUR).slice().sort((a, b) => a.t - b.t);
     return W.detect(pts).reverse();
   }
+  // your own tags (Settings keeps them, so every phone sees the same list)
+  function myTags () {
+    const W = Wh(); const list = Array.isArray(C.S.customTags) ? C.S.customTags : [];
+    if (W) for (const t of list) {
+      W.PICK[t.k] = [t.ic, t.name];
+      for (const kind of ['spike', 'dip']) if (!W.PICKS[kind].main.includes(t.k)) W.PICKS[kind].main.push(t.k);
+    }
+    return list;
+  }
+  function addMyTag () {
+    const raw = (window.prompt('Name your tag. Start with an emoji if you like (e.g. 🎂 Birthday cake)') || '').trim().slice(0, 32);
+    if (!raw) return null;
+    const m = raw.match(/^(\p{Extended_Pictographic}(?:\uFE0F|\u200D\p{Extended_Pictographic})*)\s*(.*)$/u);
+    const ic = m && m[2] ? m[1] : '🏷️', name = m && m[2] ? m[2] : raw;
+    const list = myTags();
+    const have = list.find((t) => t.name.toLowerCase() === name.toLowerCase());
+    if (have) return have.k;
+    const k = 'my_' + Date.now().toString(36);
+    C.S.customTags = list.concat([{ k, ic, name }]); C.saveSettings(); myTags();
+    return k;
+  }
+  function removeMyTag () {
+    const list = myTags(); if (!list.length) return;
+    const name = (window.prompt('Which of your tags should go?\n' + list.map((t) => t.ic + ' ' + t.name).join('\n')) || '').trim().toLowerCase();
+    const t = list.find((x) => x.name.toLowerCase() === name || (x.ic + ' ' + x.name).toLowerCase() === name);
+    if (!t) return;
+    C.S.customTags = list.filter((x) => x !== t); C.saveSettings();
+    const W = Wh(); if (W) for (const kind of ['spike', 'dip']) W.PICKS[kind].main = W.PICKS[kind].main.filter((k) => k !== t.k);
+    renderLab();
+  }
   async function logSwing (sw, picks, ctx) {
     const W = Wh();
+    if (picks.includes('sensorerr')) C.markSensorError(sw.start - 10 * MIN, sw.end + 10 * MIN, 'from the Scientist lab');
     const tags = picks.length ? picks : ['unknown'];
     // phases were noted automatically: keep them counting for the cycle chapter and badges
     const auto = ((ctx && ctx.flags) || []).filter((k) => ['luteal', 'follicular', 'ovulation', 'menstrual'].includes(k));
@@ -388,6 +419,7 @@
   }
   function renderLab () {
     const card = $('lab-card'); if (!card) return;
+    myTags();
     card.textContent = '';
     const head = el('div', 'card-head'); head.appendChild(el('h2', null, '🔬 Scientist lab'));
     const today = todayKey(); const sciXp = J.awards.filter((a) => a.k === today && a.sci).reduce((s, a) => s + a.xp, 0);
@@ -431,11 +463,17 @@
         c.addEventListener('click', () => { if (sel.has(k)) sel.delete(k); else sel.add(k); renderLab(); });
         return c;
       };
+      myTags();
       const P = W.PICKS[sw.kind];
       P.main.forEach((k) => chips.appendChild(chip(k)));
       if (labMore[sw.id]) P.more.filter((k) => !ctx.flags.includes(k)).forEach((k) => chips.appendChild(chip(k)));
       else { const m = el('button', 'chip', 'More…'); m.type = 'button'; m.addEventListener('click', () => { labMore[sw.id] = true; renderLab(); }); chips.appendChild(m); }
+      const add = el('button', 'chip chip-add', '＋ Add your own'); add.type = 'button';
+      add.addEventListener('click', () => { const k = addMyTag(); if (k) { sel.add(k); renderLab(); } });
+      chips.appendChild(add);
       box.appendChild(chips);
+      if (sel.has('sensorerr')) box.appendChild(el('div', 'lab-auto small', '📍 Saving will hide these readings from the chart, stats and patterns. Undo under the Home chart → “Bad reading?”.'));
+      if (labMore[sw.id] && myTags().length) { const rm = el('button', 'link small', 'Remove one of my tags'); rm.type = 'button'; rm.addEventListener('click', removeMyTag); box.appendChild(rm); }
       const row = el('div', 'lab-row');
       const none = el('button', 'btn slim', '❓ Nothing I can think of'); none.type = 'button'; none.addEventListener('click', () => logSwing(sw, [], ctx)); row.appendChild(none);
       if (sel.size) { const sv = el('button', 'btn slim primary', 'Save · +15 XP'); sv.type = 'button'; sv.addEventListener('click', () => logSwing(sw, Array.from(sel), ctx)); row.appendChild(sv); }

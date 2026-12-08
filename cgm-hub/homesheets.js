@@ -140,6 +140,7 @@
       [['seg-low', 'Low'], ['seg-in', 'In range'], ['seg-high', 'High']]
         .forEach(([k, t]) => { const r = el('div', 'hs-leg'); r.appendChild(el('span', 'hs-sw ' + k)); r.appendChild(el('span', null, t)); g.appendChild(r); });
       const f = el('div', 'hs-leg'); f.appendChild(el('span', 'hs-sw sw-fc')); f.appendChild(el('span', null, 'Forecast')); g.appendChild(f);
+      const se = el('div', 'hs-leg'); se.appendChild(el('span', 'hs-sw sw-bad')); se.appendChild(el('span', null, 'Sensor error (ignored)')); g.appendChild(se);
       c.appendChild(g);
       c.appendChild(el('p', 'muted small', 'The line after a bubble shows how long it keeps working: insulin until it’s used up, food until it’s absorbed, long-acting for a day. An arrow means it’s still going. Tap any bubble for details.'));
     });
@@ -346,5 +347,70 @@
     else if (e.kind === 'med') meds(e);
   }
 
-  window.CGMHubHomeSheets = { alert, legend, event, close };
+  // ---------- 📍 mark readings as a sensor error (compression low, a sensor acting up) ----------
+  function lastDip () {
+    const W = window.CGMHubWhy;
+    if (!W) return null;
+    const pts = C.entries.filter((e) => Date.now() - e.t < 12 * HOUR).slice().sort((a, b) => a.t - b.t);
+    const dips = W.detect(pts).filter((d) => d.kind === 'dip');
+    return dips.length ? dips[dips.length - 1] : null;
+  }
+  function sensor (preset) {
+    const d = preset || lastDip();
+    const a0 = d ? d.start - 10 * MIN : Date.now() - 30 * MIN, b0 = d ? d.end + 10 * MIN : Date.now();
+    open('📍 Mark a sensor error', (c) => {
+      c.appendChild(el('p', 'small', 'For compression lows (lying on your sensor) or readings that don’t match a finger-stick. They stay in Libre and Nightscout, but CGM Hub ignores them: they’re greyed out on the chart and left out of alerts, stats, the Scientist lab and patterns.'));
+      const row = el('div', 'hs-split');
+      const field = (label, val) => { const l = el('label', 'field'); l.appendChild(el('span', null, label)); const i = el('input'); i.type = 'datetime-local'; i.value = C.toLocalInput(new Date(val)); l.appendChild(i); row.appendChild(l); return i; };
+      const fa = field('From', a0), fb = field('To', b0);
+      c.appendChild(row);
+      const prev = el('div', 'hs-line small');
+      c.appendChild(prev);
+      const span = () => { const a = Date.parse(fa.value), b = Date.parse(fb.value); return a > 0 && b > a ? [a, b] : null; };
+      const show = () => {
+        const sp = span();
+        if (!sp) { prev.textContent = '“To” needs to be after “From”.'; save.disabled = true; return; }
+        const pts = C.allEntries.filter((e) => e.t >= sp[0] && e.t <= sp[1]);
+        save.disabled = !pts.length || sp[1] - sp[0] > 12 * HOUR;
+        prev.textContent = !pts.length ? 'No readings in that time.' : sp[1] - sp[0] > 12 * HOUR ? 'That’s over 12 hours. Pick a shorter time.'
+          : 'Ignores ' + pts.length + ' reading' + (pts.length === 1 ? '' : 's') + ' · lowest ' + bg(Math.min(...pts.map((p) => p.mg))) + ', highest ' + bg(Math.max(...pts.map((p) => p.mg)));
+      };
+      const why = el('div', 'chips hs-why-chips');
+      let reason = 'compression low';
+      [['compression low', '🛏️ Compression low'], ['didn’t match a finger-stick', '🩸 Didn’t match a finger-stick'], ['new sensor warming up', '🆕 New sensor'], ['sensor acting up', '📶 Sensor acting up']].forEach(([k, label], i) => {
+        const b = el('button', 'chip' + (i ? '' : ' on'), label); b.type = 'button';
+        b.addEventListener('click', () => { reason = k; why.querySelectorAll('.chip').forEach((x) => x.classList.toggle('on', x === b)); });
+        why.appendChild(b);
+      });
+      c.appendChild(why);
+      const save = btn('📍 Ignore these readings', 'primary', async () => {
+        const sp = span(); if (!sp) return;
+        save.disabled = true;
+        const r = await C.markSensorError(sp[0], sp[1], reason);
+        toast('📍 Ignoring ' + r.n + ' reading' + (r.n === 1 ? '' : 's') + '. Undo any time in this menu.');
+        close(); C.refresh(false);
+      });
+      fa.addEventListener('input', show); fb.addEventListener('input', show);
+      c.appendChild((() => { const r = el('div', 'hs-actions'); r.appendChild(save); return r; })());
+      show();
+      const list = C.masks.filter((m) => Date.now() - m.b < 14 * DAY).sort((x, y) => y.a - x.a);
+      if (list.length) {
+        c.appendChild(el('div', 'hs-sub', 'Marked in the last 2 weeks'));
+        const ul = el('ul', 'ob-list');
+        for (const m of list) {
+          const li = el('li');
+          const n = C.allEntries.filter((e) => e.t >= m.a && e.t <= m.b).length;
+          const mid = el('div', 'grow');
+          mid.appendChild(el('div', 'title', new Date(m.a).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' }) + ' · ' + at(m.a) + '–' + at(m.b)));
+          mid.appendChild(el('div', 'muted small', n + ' reading' + (n === 1 ? '' : 's') + ' ignored'));
+          li.appendChild(mid);
+          li.appendChild(btn('↩️ Undo', 'slim', async () => { await C.unmarkSensorError(m.id); toast('↩️ Those readings count again'); close(); C.refresh(false); }));
+          ul.appendChild(li);
+        }
+        c.appendChild(ul);
+      }
+    }, 'hs-sensor');
+  }
+
+  window.CGMHubHomeSheets = { alert, legend, event, close, sensor };
 })();

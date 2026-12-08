@@ -1362,3 +1362,15 @@ body.typing .tabbar { display: none; }
 .ex-tl { grid-template-columns: repeat(6, 1fr); }
 .ex-tl .tl-cell b { font-size: .92rem; }
 .ex-notes { margin: 6px 0; line-height: 1.5; }
+
+/* sensor errors: ignored readings */
+#chart .mask-band { fill: rgba(160,160,155,.16); }
+#chart .pt-bad { fill: none; stroke: #8e8d86; stroke-width: 1.4; }
+.hs-sw.sw-bad { height: 12px; width: 28px; background: rgba(160,160,155,.3); border: 1px dashed #8e8d86; }
+.chip.chip-add { border-style: dashed; }
+.hs-why-chips { margin: 6px 0 4px; }
+.chart-hint .link { font-size: inherit; padding: 0; }
+.hs-sensor .sheet-head h2 { color: var(--text); }
+.hs-sensor .ob-list li .btn { flex: none; }
+.hs-sensor .hs-split { display: grid; grid-template-columns: 1fr; gap: 8px; }
+.hs-sensor .hs-split .field { width: 100%; }
