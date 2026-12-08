@@ -24,7 +24,8 @@
 
   // ---------- state ----------
   let S = loadSettings();
-  let entries = [];      // [{t, mg, dir}] newest first, last 14 days
+  let entries = [];      // [{t, mg, dir}] newest first, last 14 days (readings marked as sensor errors left out)
+  let allEntries = [];   // the same, with the sensor-error readings still in (the chart greys them out)
   let treatments = [];   // [{t, insulin, carbs, eventType, notes, enteredBy, kind}] last 36h, newest first
   let periods = [];      // period start/end events, last ~13 months, newest first
   const hooks = { render: [], view: [], logSaved: [], beforeLogSave: [] };
@@ -153,6 +154,7 @@
     });
     if (res.status === 401 || res.status === 403) throw new Error('Nightscout said no. Your token needs the "careportal" role.');
     if (!res.ok) throw new Error('Nightscout error ' + res.status);
+    return res.json().catch(() => null);
   }
   // editing saved logs: Nightscout needs the token to have treatment update/delete permission
   const NO_EDIT = 'Nightscout won’t let CGM Hub change saved logs yet. Your token needs the “cgmhub-edit” role (a one-time fix).';
@@ -181,7 +183,11 @@
     return li;
   }
 
-  function normEntries (arr) {
+  function normEntries (arr, keepMasked) {
+    const out = normAll(arr);
+    return keepMasked || !masks.on.length ? out : out.filter((e) => !isMasked(e.t));
+  }
+  function normAll (arr) {
     return arr
       .filter((e) => typeof e.sgv === 'number' && e.sgv >= 20 && typeof e.date === 'number')
       .map((e) => ({ t: e.date, mg: e.sgv, dir: e.direction }))
@@ -213,10 +219,59 @@
       .sort((a, b) => b.t - a.t);
   }
 
+  // ---------- sensor errors (compression lows, a bad sensor): marked, not deleted ----------
+  // A mark is a Nightscout Note { sensorError: true, maskId, maskStart, maskEnd }. Readings inside a mark stay in
+  // Nightscout and Libre, but CGM Hub leaves them out of the chart line, alerts, stats, the Scientist lab and patterns.
+  const MASK_KEY = 'cgmhub.masks.v1';
+  let masks = (() => { try { return JSON.parse(localStorage.getItem(MASK_KEY)) || { on: [], off: [] }; } catch (e) { return { on: [], off: [] }; } })();
+  if (!Array.isArray(masks.on)) masks = { on: [], off: [] };
+  const saveMasks = () => { try { localStorage.setItem(MASK_KEY, JSON.stringify(masks)); } catch (e) { /* ignore */ } };
+  const isMasked = (t) => masks.on.some((m) => t >= m.a && t <= m.b);
+  function syncMasks (rawTrs) {
+    let changed = false;
+    for (const r of rawTrs || []) {
+      if (!r || !r.sensorError || !r.maskId || masks.off.includes(r.maskId)) continue;
+      const a = Number(r.maskStart), b = Number(r.maskEnd);
+      if (!(a > 0 && b >= a)) continue;
+      const m = masks.on.find((x) => x.id === r.maskId);
+      if (!m) { masks.on.push({ id: r.maskId, a, b, nsId: r._id }); changed = true; } else if (!m.nsId && r._id) { m.nsId = r._id; changed = true; }
+    }
+    const old = Date.now() - 60 * DAY;
+    const keep = masks.on.filter((m) => m.b > old);
+    if (keep.length !== masks.on.length) { masks.on = keep; changed = true; }
+    if (changed) saveMasks();
+  }
+  function applyMasks () { entries = masks.on.length ? allEntries.filter((e) => !isMasked(e.t)) : allEntries; }
+  async function markSensorError (a, b, why) {
+    a = Math.round(a); b = Math.round(b);
+    const id = 'se' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+    masks.on.push({ id, a, b }); saveMasks(); applyMasks();
+    const n = allEntries.filter((e) => e.t >= a && e.t <= b).length;
+    const span = clockTime(a) + '–' + clockTime(b);
+    try {
+      const out = await apiPostTreatment({ eventType: 'Note', created_at: new Date(a).toISOString(), enteredBy: 'CGM Hub', sensorError: true, maskId: id, maskStart: a, maskEnd: b,
+        notes: '📍 Sensor error' + (why ? ' (' + why + ')' : '') + ': ignoring ' + n + ' reading' + (n === 1 ? '' : 's') + ', ' + span });
+      const saved = Array.isArray(out) ? out[0] : out;
+      if (saved && saved._id) { const m = masks.on.find((x) => x.id === id); if (m) { m.nsId = saved._id; saveMasks(); } }
+    } catch (e) { /* the mark still works on this phone */ }
+    return { id, n };
+  }
+  async function unmarkSensorError (id) {
+    const m = masks.on.find((x) => x.id === id);
+    masks.on = masks.on.filter((x) => x.id !== id);
+    if (!masks.off.includes(id)) masks.off.push(id);
+    masks.off = masks.off.slice(-200);
+    saveMasks(); applyMasks();
+    let nsId = m && m.nsId;
+    if (!nsId) { const t = treatments.find((x) => x.raw && x.raw.maskId === id); nsId = t && (t._id || t.raw._id); }
+    if (nsId) { try { await apiDeleteTreatment(nsId); } catch (e) { /* hidden here anyway */ } }
+  }
+
   async function fetchAll (force) {
     if (S.demo) {
       if (!demoStore) demoStore = makeDemo();
-      entries = normEntries(demoStore.entries);
+      syncMasks(demoStore.treatments);
+      allEntries = normAll(demoStore.entries); applyMasks();
       treatments = normTreatments(demoStore.treatments.filter((t) => Date.now() - treatmentTime(t) < 36 * HOUR));
       periods = normTreatments(demoStore.treatments.filter((t) => /^Period /.test(t.eventType)));
       return;
@@ -229,13 +284,16 @@
       apiGet('/api/v1/entries/sgv.json', { 'find[date][$gte]': String(since), count: long ? '30000' : '3000' }),
       apiGet('/api/v1/treatments.json', { 'find[created_at][$gte]': new Date(now - 36 * HOUR).toISOString(), count: '500' }),
     ]);
-    const fresh = normEntries(ents);
-    if (long) { entries = fresh; lastLongFetch = now; } else {
+    const fresh = normAll(ents);
+    if (long) { allEntries = fresh; lastLongFetch = now; } else {
       // merge recent into the 14-day set
       const cutoff = since;
-      entries = normEntries(fresh.concat(entries.filter((e) => e.t < cutoff)).map((e) => ({ sgv: e.mg, date: e.t, direction: e.dir })))
+      allEntries = normAll(fresh.concat(allEntries.filter((e) => e.t < cutoff)).map((e) => ({ sgv: e.mg, date: e.t, direction: e.dir })))
         .filter((e) => e.t >= now - 14 * DAY);
     }
+    syncMasks(trs);
+    if (long) syncMasks(await apiGet('/api/v1/treatments.json', { 'find[eventType]': 'Note', 'find[created_at][$gte]': new Date(now - 15 * DAY).toISOString(), count: '1000' }).catch(() => []));
+    applyMasks();
     treatments = normTreatments(trs);
     if (long) {
       const since400 = new Date(now - 400 * DAY).toISOString();
@@ -717,6 +775,14 @@
       const p = pts[pts.length - 1]; g.appendChild(sv('circle', { class: 'pt-' + statusOf(p.mg), cx: x(p.t), cy: y(p.mg), r: 2.6 }));
     }
     for (const p of fc) g.appendChild(sv('circle', { class: 'pt-fc', cx: x(p.t), cy: y(p.mg), r: 2.4 }));
+    // readings marked as a sensor error: a grey band and hollow grey dots, not part of the line
+    for (const m of masks.on) {
+      if (m.b < t0 || m.a > t1) continue;
+      const xa = Math.max(padL, x(m.a)), xb = Math.min(W - padR, x(m.b));
+      const band = sv('rect', { class: 'mask-band', x: xa, y: padT, width: Math.max(3, xb - xa), height: plotH, 'data-mask': m.id });
+      g.insertBefore(band, g.firstChild);
+    }
+    if (masks.on.length) for (const p of allEntries) if (p.t >= t0 && isMasked(p.t)) g.appendChild(sv('circle', { class: 'pt-bad', cx: x(p.t), cy: y(p.mg), r: 2.4 }));
     svg.appendChild(g);
 
     // bubbles + tails
@@ -1122,6 +1188,7 @@
     $('chart').addEventListener('click', chartTap);
     $('chart').addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && chartTap(e)) e.preventDefault(); });
     $('chart-info').addEventListener('click', () => { if (window.CGMHubHomeSheets) window.CGMHubHomeSheets.legend(); });
+    $('mark-bad').addEventListener('click', () => { if (window.CGMHubHomeSheets) window.CGMHubHomeSheets.sensor(); });
     $('hh-hello').addEventListener('click', () => {
       const n = window.prompt('What should the greeting call you? (leave empty for none)', S.name || '');
       if (n == null) return;
@@ -1222,7 +1289,7 @@
 
   // internal API for features.js
   window.CGMHubCore = {
-    get S () { return S; }, get entries () { return entries; }, get treatments () { return treatments; }, get periods () { return periods; },
+    get S () { return S; }, get entries () { return entries; }, get allEntries () { return allEntries; }, get masks () { return masks.on.slice(); }, isMasked, markSensorError, unmarkSensorError, applyMasks, get treatments () { return treatments; }, get periods () { return periods; },
     hooks, onBoard: (t) => onBoard(t), calcFor, valueNow, getSched, get lastAlert () { return lastAlert; }, drawBadges, trBadge, badgesFor, ARROWS, apiGet, apiUrl, apiPostTreatment, apiPutTreatment, apiDeleteTreatment, tappable, refresh, saveSettings, go, showMsg, normEntries, normTreatments, isBasal, stats,
     $, el, sv, fmtBG, toMg, fromMg, mmol, unitLabel, clockTime, durText, toLocalInput, statusOf, treatmentLabel, iconFor,
     MIN, HOUR, DAY, MGDL_PER_MMOL,
