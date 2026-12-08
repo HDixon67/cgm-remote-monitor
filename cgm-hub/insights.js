@@ -771,6 +771,7 @@
   // ---------- rendering ----------
   function renderInsights (res, periodLabel) {
     const box = $('ins-list');
+    if (!box) return;
     box.textContent = '';
     if (res.quiet) { box.appendChild(el('p', 'muted', 'A pattern needs to happen at least twice, so look at a Week or Month.')); return; }
     if (!res.insights.length) {
@@ -932,7 +933,7 @@
     try { health = window.CGMHubHealth ? await window.CGMHubHealth.load(a, b) : []; } catch (e) { /* no health data */ }
     const res = analyze(d.series, d.trs, { a, b, health });
     const days = Math.max(1, Math.round((Math.min(b, Date.now()) - a) / DAY));
-    $('ins-status').textContent = days < 3 ? (periodLabel === 'this day' ? 'Patterns need several days. Switch to Week or Month to see them.' : `Only ${days} day${days === 1 ? '' : 's'} so far in this period. Tap ‹ for the previous one, or try Month.`)
+    if ($('ins-status')) $('ins-status').textContent = days < 3 ? (periodLabel === 'this day' ? 'Patterns need several days. Switch to Week or Month to see them.' : `Only ${days} day${days === 1 ? '' : 's'} so far in this period. Tap ‹ for the previous one, or try Month.`)
       : res.days ? `Looking at ${periodLabel || res.days + ' days'}: ${res.days} day${res.days === 1 ? '' : 's'} of glucose data` + (d.trs.length ? `, ${d.trs.length} logged entries.` : '. Log meals and doses for more insights.') : 'Not enough glucose data for this period.';
     renderInsights(days < 3 ? { insights: [], days: res.days, quiet: true } : res, periodLabel);
     renderAGP(res); renderBlocks(res); renderMeals(res);

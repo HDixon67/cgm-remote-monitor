@@ -1,8 +1,8 @@
-/* CGM Hub: 🔎 Explore. Pick the kind of event (corrections only, meals, a meal with a correction,
- * low treatments), which meal, where you started, and a time span, and see what really happened:
- * all the curves on one chart, the typical change at 1/2/3/4 h, how often you went low, and for
- * corrections, how far 1 unit actually dropped you vs your ISF. Each event only counts until the
- * next food or dose. Can split before / after a settings change from 📜 Settings history. */
+/* CGM Hub: 🔎 Explore ("ask my data a question"). One query { what, when, after, ctx[] } drives the search bar,
+ * the "Show … in … after … ＋ Context" sentence and the result view: a ranked top 5 (spikes, lows), an A/B
+ * comparison (pre-bolus, exercise), or a summary strip + swipeable table (breakfasts, ISF check, low treats).
+ * Follows the period in the Insights header (and Period B with ⇄ Compare). Each event only counts until the
+ * next food or dose. events() / summarize() / filter() are also used by the lab, the report and the game. */
 (function () {
   'use strict';
   const C = window.CGMHubCore;
@@ -15,27 +15,9 @@
   const HOURS = [1, 2, 3, 4];
 
   // every filter group is multi-select; an empty group means "any"
-  const KIND = [['corr', '💧 Correction only'], ['mealcorr', '🍽️💧 Meal + correction'], ['meal', '🍽️ Meal (no correction)'], ['food', '🍪 Food, no insulin'], ['treat', '🍬 Low treatment']];
-  const SLOT = [['breakfast', 'Breakfast'], ['lunch', 'Lunch'], ['dinner', 'Dinner'], ['snack', 'Snack']];
   const TOD = [['night', '🌙 Overnight 0–6'], ['morning', '🌅 Morning 6–11'], ['afternoon', '☀️ Afternoon 11–17'], ['evening', '🌆 Evening 17–22'], ['late', '🌃 Late 22–24']];
-  const START = [['low', '⬇️ Low'], ['in', '✅ In range'], ['high', '⬆️ High']];
-  const AFTER = [['low', 'Went low'], ['high', 'Went high'], ['in', 'Stayed in range']];
   const F0 = () => ({ kind: [], slot: [], tod: [], start: [], after: [] });
-  const PRESETS = [
-    { key: 'corr', label: '💧 Corrections only', f: { kind: ['corr'] }, tip: 'Insulin with no food. Shows how far 1 unit really drops you: the best check of your ISF.' },
-    { key: 'mealcorr', label: '🍽️💧 Meal + correction', f: { kind: ['mealcorr'] }, tip: 'Meals where you started high, so the dose had a correction in it.' },
-    { key: 'lunchin', label: '🥪 Lunch, starting in range', f: { kind: ['meal'], slot: ['lunch'], start: ['in'] }, tip: 'Starting in range takes the correction out of it: what’s left is how well your carb ratio fits lunch.' },
-    { key: 'mealin', label: '🍽️ Any meal, starting in range', f: { kind: ['meal'], start: ['in'] }, tip: 'Carb-ratio check for all meals.' },
-    { key: 'lows', label: '⬇️ Anything that went low', f: { after: ['low'] }, tip: 'Every dose or meal that was followed by a low, so you can look for what they have in common.' },
-    { key: 'treat', label: '🍬 Low treatments', f: { kind: ['treat'] }, tip: 'How fast and how far your low treatments bring you up.' },
-  ];
-  const QUICK = [
-    { key: 'isf', label: '💧 My ISF', sub: 'corrections only', f: { kind: ['corr'] }, ask: [['What time of day?', 'tod', TOD]], tip: 'Insulin with no food, so you can see how far 1 unit really drops you. Pick a time of day to check that part of your ISF.' },
-    { key: 'icr', label: '🍞 My carb ratio', sub: 'just food + its bolus', f: { kind: ['meal'], start: ['in'] }, ask: [['Which meal?', 'slot', SLOT]], tip: 'Meals with a normal bolus and no correction mixed in. Ending near where you started means your ratio fits.' },
-    { key: 'lows', label: '⬇️ My lows', sub: 'what went low', f: { after: ['low'] }, ask: [['What time of day?', 'tod', TOD]], tip: 'Every dose or meal that was followed by a low. Look for what they have in common.' },
-    { key: 'treat', label: '🍬 Low treats', sub: 'how fast they work', f: { kind: ['treat'] }, ask: [], tip: 'How fast and how far your low treatments bring you up.' },
-  ];
-  const st = { f: Object.assign(F0(), QUICK[0].f), preset: '', quick: 'isf', days: 30, split: '' };
+  const st = { f: F0() };
   // what kind of question the current filters ask (for the plain-language read and the columns)
   function mode () {
     const k = st.f.kind;
@@ -129,35 +111,6 @@
     return out;
   }
 
-  // ---------- what it means ----------
-  function verdict (s) {
-    const f = mode();
-    const self = !!C.S.selfAdjust;
-    const ask = self ? '' : ' Talk it over with your care team before changing it.';
-    if (s.n < 3) return { cls: '', text: `Only ${s.n} event${s.n === 1 ? '' : 's'} match. Try a longer time span or looser filters.` };
-    if (f.type === 'corr') {
-      if (s.perUnit == null || s.isf == null || s.nPer < 3) return { cls: '', text: 'Not enough clean corrections (3+ hours without food or another dose) to judge your ISF yet.' };
-      const ratio = s.perUnit / s.isf;
-      const real = amt(s.perUnit), set = amt(s.isf);
-      if (s.low >= 0.3 || ratio > 1.25) return { cls: 'warn', text: `1 unit dropped you about ${real} ${C.unitLabel()}, but your ISF says ${set}. Corrections are hitting harder than your setting expects${s.low >= 0.3 ? ` (${Math.round(s.low * 100)}% went low)` : ''}: a bigger ISF number (less insulin per correction) may fit better.` + ask };
-      if (ratio < 0.75) return { cls: 'warn', text: `1 unit dropped you about ${real} ${C.unitLabel()}, but your ISF says ${set}. Corrections aren’t bringing you down as far as expected: a smaller ISF number (a bit more insulin per correction) may fit better.` + ask };
-      return { cls: 'ok', text: `1 unit dropped you about ${real} ${C.unitLabel()}; your ISF says ${set}. That’s a good match. ✅` };
-    }
-    if (f.type === 'meal') {
-      const d4 = s.d[4] != null && s.nAt[4] >= 3 ? s.d[4] : s.d[3] != null && s.nAt[3] >= 3 ? s.d[3] : null;
-      const hrs = s.d[4] != null && s.nAt[4] >= 3 ? 4 : 3;
-      if (f.start === 'in') {
-        if (s.low >= 0.3 || (d4 != null && d4 <= -27)) return { cls: 'warn', text: `Starting in range, you usually end ${d4 != null ? amt(Math.abs(d4)) + ' lower ' : 'lower '}${hrs} h later${s.low >= 0.3 ? `, and ${Math.round(s.low * 100)}% went low` : ''}. The carb ratio may be a bit strong for this meal (a bigger number = less insulin).` + ask };
-        if (d4 != null && d4 >= 36) return { cls: 'warn', text: `Starting in range, you’re usually ${amt(d4)} higher ${hrs} h later. The carb ratio may be a bit weak for this meal (a smaller number = more insulin).` + ask };
-        if (d4 != null) return { cls: 'ok', text: `Starting in range, you end close to where you started (${signed(d4)} at ${hrs} h). The carb ratio fits.${s.rise >= 63 ? ' The spike in between is about timing (bolus earlier) more than the ratio.' : ''} ✅` };
-        return { cls: '', text: 'Most of these meals had something else (food or a dose) within 3 hours, so the end result can’t be judged yet.' };
-      }
-      if (f.start === 'high') return { cls: '', text: `These meals had a correction built in. ${d4 != null ? `You ended ${signed(d4)} at ${hrs} h.` : ''} If you’re fine with starting-in-range meals but these end low, the ISF part is the stronger piece; if they stay high, it’s weaker.` };
-    }
-    if (f.type === 'treat') return { cls: '', text: `A low treatment brought you up ${s.d[1] != null ? signed(s.d[1]) + ' in 1 h' : ''}${s.d[2] != null ? ' and ' + signed(s.d[2]) + ' by 2 h' : ''}.` };
-    return { cls: '', text: '' };
-  }
-
   // ---------- honest verdicts (verdicts.js): lows count, clean events only, per time-of-day block ----------
   function smartVerdict (list, type, label, foot) {
     const V = window.CGMHubVerdicts;
@@ -221,163 +174,456 @@
     return svg;
   }
 
-  // ---------- UI ----------
-  let data = null, busy = false, exOpen = false;
-  async function load () {
-    const b = Date.now(), a = b - st.days * DAY;
-    const key = st.days;
-    if (data && data.key === key && Date.now() - data.at < 5 * MIN) return data;
-    const I = window.CGMHubInsights;
+  // ---------- 🔎 Ask your data: one query object drives the search bar, the sentence pills and the result ----------
+  // q = { what, when, after, ctx[] } · the view is picked from what you asked (ranked / A-B / table / basal)
+  const WHAT = [['spikes', '📈 Spikes'], ['lows', '📉 Lows'], ['meals', '🍽️ All meals'], ['breakfast', '🍳 Breakfasts'], ['lunch', '🥪 Lunches'], ['dinner', '🍝 Dinners'], ['snack', '🍪 Snacks'],
+    ['corr', '💧 Corrections (ISF)'], ['icr', '🍞 Carb ratio check'], ['treats', '🍬 Low treats'], ['prebolus', '⏰ Pre-bolus effect'], ['exercise', '🏃 Exercise effect'], ['basal', '🌙 Overnight basal']];
+  const WHEN = [['any', '☀️ Any time'], ['night', '🌙 Overnight 0–6'], ['morning', '🌅 Morning 6–11'], ['afternoon', '☀️ Afternoon 11–17'], ['evening', '🌆 Evening 17–22'], ['late', '🌃 Late 22–24']];
+  const TRIG = [['any', '✨ Anything'], ['meal', '🍽️ Any meal'], ['breakfast', '🍳 Breakfast'], ['lunch', '🥪 Lunch'], ['dinner', '🍝 Dinner'], ['snack', '🍪 Snack'], ['corr', '💧 A correction'], ['treat', '🍬 A low treat'], ['exercise', '🏃 Exercise']];
+  const CTX = [
+    ['🍽️ Food & Macros', [['fast', '⚡ Fast-curve meal'], ['slow', '🐢 Slow-burn meal'], ['miscount', '🔢 Miscounted carbs'], ['ateless', '🍽️ Didn’t finish'], ['veggies', '🥦 Veggies/protein first']]],
+    ['💉 Insulin & Dosing', [['pre15', '⏰ Pre-bolused 15m+'], ['late', '⚡ Late/at-meal bolus'], ['stacked', '📚 Stacked <3h'], ['setchange', '⚙️ After settings change']]],
+    ['🏃 Movement & Sleep', [['walk', '🚶 Walk'], ['strength', '🏋️ Strength'], ['postwo', '⏳ Post-workout 0–24h'], ['sleep', '😴 Short sleep <6.5h']]],
+    ['🌙 Cycle & Body', [['luteal', '🌙 Luteal phase'], ['follicular', '🌸 Follicular phase'], ['sick', '🤒 Sick/inflamed'], ['dehyd', '💧 Dehydrated']]],
+    ['🧠 Meds & ADHD', [['stim', '💊 Vyvanse active'], ['lowspoon', '🔋 Low-spoon day'], ['stress', '😰 High stress'], ['unsure', '🤷 Not sure / ICR drift']]],
+  ];
+  const CTXL = Object.fromEntries(CTX.flatMap(([, l]) => l));
+  const READY = ['Which meals spike me most?', 'When do I go low?', 'How does exercise affect me?', 'Does pre-bolusing help me?', 'Is my overnight ISF working?', 'Which low treats work best?', 'Show all my breakfasts'];
+  const READY_IC = ['🍽️', '📉', '🏃', '⏰', '💧', '🍬', '🍳'];
+  const DEF_PINS = [{ label: 'Lows after lunch', q: { what: 'lows', when: 'any', after: 'lunch', ctx: [] } }, { label: 'Overnight dips', q: { what: 'lows', when: 'night', after: 'any', ctx: [] } }, { label: 'Exercise', q: { what: 'exercise', when: 'any', after: 'any', ctx: [] } }];
+  const Q0 = () => ({ what: 'spikes', when: 'any', after: 'meal', ctx: [] });
+  let q = Q0(), text = '';
+  const nameOf = (list, k) => ((list.find((x) => x[0] === k) || ['', k])[1]);
+  const plain = (s) => s.replace(/^[^A-Za-z0-9]+/, '');
+
+  // plain English → q (fast and local: keywords, no network)
+  function parse (s) {
+    const t = ' ' + String(s || '').toLowerCase() + ' ';
+    const n = Q0(); n.after = 'any';
+    const slot = /breakfast/.test(t) ? 'breakfast' : /lunch/.test(t) ? 'lunch' : /dinner|supper|tea\b/.test(t) ? 'dinner' : /snack/.test(t) ? 'snack' : null;
+    if (/overnight|night|sleep|bed/.test(t)) n.when = 'night';
+    else if (/morning|\bam\b/.test(t)) n.when = 'morning';
+    else if (/afternoon/.test(t)) n.when = 'afternoon';
+    else if (/evening/.test(t)) n.when = 'evening';
+    if (/basal|long.?acting|background/.test(t)) n.what = 'basal';
+    else if (/pre.?bolus|bolus early|timing/.test(t)) n.what = 'prebolus';
+    else if (/treat|sugar|rescue|jelly|juice|glucose tab|gatorade/.test(t)) n.what = 'treats';
+    else if (/\bisf\b|correction|correct/.test(t)) n.what = 'corr';
+    else if (/carb ratio|\bicr\b|ratio/.test(t)) n.what = 'icr';
+    else if (/exercise|workout|walk|gym|run|sport|strength/.test(t) && !/low|spike|dip/.test(t)) n.what = 'exercise';
+    else if (/\blows?\b|dip|hypo|go low|went low|drop/.test(t)) n.what = 'lows';
+    else if (/spike|high|rise|peak|jump/.test(t)) n.what = 'spikes';
+    else if (slot) n.what = slot;
+    else if (/meal|food|eat|ate/.test(t)) n.what = 'meals';
+    else return null;
+    if (/(after|from|with|following)\s+(my\s+)?(exercise|workout|walk|gym)/.test(t)) n.after = 'exercise';
+    else if (slot && (n.what === 'lows' || n.what === 'spikes')) n.after = slot;
+    else if (n.what === 'spikes' && /meal|food|eat/.test(t)) n.after = 'meal';
+    else if (/after (a )?correction/.test(t)) n.after = 'corr';
+    else if (/after (a )?(low )?treat/.test(t)) n.after = 'treat';
+    if (n.what === 'corr' && n.when === 'any' && /overnight/.test(t)) n.when = 'night';
+    for (const [k, re] of [['pre15', /pre.?bolus(ed)? 15/], ['stacked', /stack/], ['sleep', /short sleep|tired/], ['luteal', /luteal/], ['follicular', /follicular/], ['sick', /\bsick|ill\b/], ['stress', /stress/], ['stim', /vyvanse|stimulant|adhd med/], ['fast', /fast.?curve|fast carbs/], ['slow', /slow.?burn|high.?fat|pizza/]]) if (re.test(t)) n.ctx.push(k);
+    return n;
+  }
+  // q → a sentence (keeps the search bar and the pills in sync)
+  function describe (x) {
+    const w = plain(nameOf(WHAT, x.what));
+    return w + (x.when !== 'any' ? ' · ' + plain(nameOf(WHEN, x.when)).toLowerCase() : '') + (x.after !== 'any' && !['meals', 'breakfast', 'lunch', 'dinner', 'snack', 'treats', 'basal'].includes(x.what) ? ' after ' + plain(nameOf(TRIG, x.after)).toLowerCase() : '') + (x.ctx.length ? ' · ' + x.ctx.map((k) => plain(CTXL[k] || k).toLowerCase()).join(', ') : '');
+  }
+  const pins = () => (Array.isArray(C.S.exSaved) ? C.S.exSaved : DEF_PINS);
+  const sameQ = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  function togglePin () {
+    const list = pins().slice();
+    const i = list.findIndex((p) => sameQ(p.q, q));
+    if (i >= 0) list.splice(i, 1); else list.unshift({ label: text && text.length < 40 ? text.replace(/\?$/, '') : describe(q), q: JSON.parse(JSON.stringify(q)) });
+    C.S.exSaved = list.slice(0, 12); C.saveSettings(); render();
+  }
+
+  // ---------- data for the header period (and Period B with Compare on) ----------
+  let data = null, busy = false, again = false;
+  const H = () => window.CGMHubHistory;
+  function period () { const p = H() && H().period(); if (p) return p; const b = Date.now(); return { a: b - 30 * DAY, b, days: 30, label: 'Last 30 days', cmp: null }; }
+  async function loadWin (a, b) {
+    const I = window.CGMHubInsights, W = window.CGMHubWhy;
     const d = await I.loadData(a, b);
-    let all = [];
-    try { if (window.CGMHubChanges) all = await window.CGMHubChanges.list(); } catch (e) { /* none */ }
-    CHANGES = all;
-    const changes = all.filter((c) => c.t >= a || String(c.t) === st.split); // keep the one you're comparing, even if it's older than the window
     const ev = events(d.series, d.trs);
+    let health = [];
+    try { health = window.CGMHubHealth ? await window.CGMHubHealth.load(a - DAY, b) : []; } catch (e) { /* none */ }
+    const hmap = new Map(health.map((s) => [s.day, s]));
+    const tags = W && W.tagRecords ? W.tagRecords(d.trs) : [];
+    let cyc = null;
+    try { const F = window.CGMHubFeatures; const m = F.cycleModel(); if (m.cycles.length) cyc = (t) => F.phaseAt(t, m); } catch (e) { /* no cycle */ }
+    const trs = d.trs.slice().sort((x, y) => x.t - y.t);
+    const exs = trs.filter((x) => /exercise|workout/i.test(x.eventType || '')).map((x) => ({ t: x.t, kind: /strength|weights?|gym|lift|resist|hiit|crossfit/i.test((x.notes || '') + ' ' + ((x.raw && x.raw.exType) || '')) ? 'strength' : 'walk' }))
+      .concat(health.flatMap((s) => (s.exercise || []).map((e) => ({ t: e.start, kind: /strength|weight|functional|hiit|cross/i.test(e.title || '') ? 'strength' : 'walk' }))));
+    const dk = (t) => { const x = new Date(t); return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0'); };
+    const water = {};
+    trs.forEach((x) => { if (x.water) water[new Date(x.t).toDateString()] = (water[new Date(x.t).toDateString()] || 0) + x.water; });
     for (const e of ev) {
       e.raw = pts(d.series, e.t - 15 * MIN, e.t + 4 * HOUR);
       const last = e.raw.filter((p) => p.t <= e.end).pop();
       e.endBg = last ? last.mg : null; e.endH = last ? (last.t - e.t) / HOUR : null;
+      // when the bolus went in vs the food (+ = before eating)
+      const bol = trs.filter((x) => x.insulin > 0 && !C.isBasal(x) && x.t >= e.t - 60 * MIN && x.t <= e.t + 45 * MIN);
+      const own = trs.find((x) => x.t === e.t && x.raw && x.raw.preBolusMin != null);
+      e.preMin = own ? Number(own.raw.preBolusMin) : bol.length && e.carbs ? Math.round((e.t - bol[0].t) / MIN) : null;
+      const food = trs.filter((x) => x.carbs > 0 && Math.abs(x.t - e.t) <= 45 * MIN);
+      e.protein = food.reduce((s, x) => s + (x.protein || 0), 0); e.fat = food.reduce((s, x) => s + (x.fat || 0), 0);
+      const ex = exs.filter((x) => x.t <= e.t && e.t - x.t <= 24 * HOUR);
+      e.exKinds = new Set(ex.map((x) => x.kind));
+      e.exAgo = ex.length ? Math.min(...ex.map((x) => e.t - x.t)) : null;
+      const hs = hmap.get(dk(e.t)) || null;
+      e.sleepMin = hs && hs.sleepMin ? hs.sleepMin : null;
+      const ph = cyc ? cyc(e.t) : null; e.phase = ph ? ph.phase : null;
+      e.tags = new Set(tags.filter((r) => r.t >= e.t - 30 * MIN && r.t <= e.t + 5 * HOUR).map((r) => r.tag));
+      e.stim = trs.some((x) => x.eventType === 'Medication' && /vyvanse|lisdex|elvanse|adderall|ritalin|concerta|methylphen|dexamfet/i.test((x.raw && x.raw.medName) || x.notes || '') && x.t <= e.t && e.t - x.t <= 11 * HOUR);
+      e.lowspoon = trs.some((x) => x.eventType === 'Mood' && x.mood >= 1 && x.mood <= 2 && x.t <= e.t && e.t - x.t <= 18 * HOUR);
+      const wd = water[new Date(e.t).toDateString()];
+      e.dehyd = wd != null && wd < 1000;
+      e.afterChange = CHANGES.some((c) => c.t <= e.t && e.t - c.t <= 7 * DAY);
     }
-    data = { key, at: Date.now(), ev, changes };
+    return { a, b, ev, series: d.series, trs: d.trs };
+  }
+  async function load () {
+    const p = period();
+    const key = p.a + '|' + p.b + '|' + (p.cmp ? p.cmp.a + '|' + p.cmp.b : '');
+    if (data && data.key === key && Date.now() - data.at < 5 * MIN) return data;
+    try { if (window.CGMHubChanges) CHANGES = await window.CGMHubChanges.list(); } catch (e) { CHANGES = []; }
+    const A = await loadWin(p.a, p.b);
+    let B = null;
+    if (p.cmp) { try { B = await loadWin(p.cmp.a, p.cmp.b); } catch (e) { B = null; } }
+    data = { key, at: Date.now(), A, B, p };
     return data;
   }
-  function chips (box, items, cur, on) {
-    const row = el('div', 'chips ex-chips');
-    for (const [v, label] of items) { const c = el('button', 'chip' + (cur === v ? ' on' : ''), label); c.type = 'button'; c.setAttribute('aria-pressed', String(cur === v)); c.addEventListener('click', () => on(v)); row.appendChild(c); }
-    box.appendChild(row);
+
+  // ---------- which events a query is about ----------
+  const CTXF = {
+    fast: (e) => e.carbs >= 20 && e.fat < 10 && e.protein < 12, slow: (e) => e.fat >= 15 || e.protein >= 20, miscount: (e) => e.tags.has('atemore') || e.tags.has('unlogged'),
+    ateless: (e) => e.tags.has('ateless'), veggies: (e) => e.tags.has('veggies'), pre15: (e) => e.preMin != null && e.preMin >= 15, late: (e) => e.preMin != null && e.preMin <= 5,
+    stacked: (e) => e.stacked, setchange: (e) => e.afterChange, walk: (e) => e.exKinds.has('walk'), strength: (e) => e.exKinds.has('strength'), postwo: (e) => e.exAgo != null,
+    sleep: (e) => e.sleepMin != null && e.sleepMin < 390, luteal: (e) => e.phase === 'luteal', follicular: (e) => e.phase === 'follicular', sick: (e) => e.tags.has('sick'),
+    dehyd: (e) => e.dehyd, stim: (e) => e.stim, lowspoon: (e) => e.lowspoon || e.tags.has('lowmood'), stress: (e) => e.tags.has('stress'), unsure: (e) => e.tags.has('unknown'),
+  };
+  const isMeal = (e) => e.kind === 'meal' || e.kind === 'mealcorr' || e.kind === 'food';
+  function select (ev, x) {
+    let l = ev.slice();
+    const slotQ = ['breakfast', 'lunch', 'dinner', 'snack'];
+    if (slotQ.includes(x.what)) l = l.filter((e) => isMeal(e) && e.slot === x.what);
+    else if (x.what === 'meals' || x.what === 'prebolus') l = l.filter(isMeal);
+    else if (x.what === 'icr') l = l.filter((e) => e.kind === 'meal' || e.kind === 'mealcorr');
+    else if (x.what === 'corr') l = l.filter((e) => e.kind === 'corr');
+    else if (x.what === 'treats') l = l.filter((e) => e.kind === 'treat');
+    else if (x.what === 'exercise') l = l.filter((e) => e.kind !== 'treat');
+    else if (x.what === 'spikes') l = l.filter((e) => e.kind !== 'treat');
+    if (x.after !== 'any' && ['spikes', 'lows', 'corr', 'exercise'].includes(x.what)) {
+      if (x.after === 'meal') l = l.filter(isMeal);
+      else if (slotQ.includes(x.after)) l = l.filter((e) => isMeal(e) && e.slot === x.after);
+      else if (x.after === 'corr') l = l.filter((e) => e.kind === 'corr');
+      else if (x.after === 'treat') l = l.filter((e) => e.kind === 'treat');
+      else if (x.after === 'exercise') l = l.filter((e) => e.exAgo != null);
+    }
+    if (x.when !== 'any') l = l.filter((e) => e.tod === x.when);
+    for (const k of x.ctx) if (CTXF[k]) l = l.filter(CTXF[k]);
+    return l;
   }
+  const viewOf = (x) => (x.what === 'basal' ? 'basal' : x.what === 'prebolus' || x.what === 'exercise' ? 'ab' : x.what === 'spikes' || x.what === 'lows' ? 'ranked' : 'table');
+  const rise = (e) => e.peak - e.pre;
+  const normName = (s) => String(s || 'Food').replace(/\s*\(.*?\)\s*/g, ' ').replace(/^(\d+(\.\d+)?\s*(g|u)\s*)+/i, '').trim().slice(0, 34) || 'Food';
+  const fmtD = (mg) => signed(mg) + ' ' + C.unitLabel();
+
+  // ---------- result views ----------
+  function strip (res, cells) {
+    const s = el('div', 'ix-strip');
+    for (const [k, v, sub] of cells) { const c = el('div'); c.appendChild(el('span', 'muted small', k)); c.appendChild(el('b', null, v)); if (sub) c.appendChild(el('span', 'ix-was small', sub)); s.appendChild(c); }
+    res.appendChild(s);
+  }
+  const wasB = (B, fn) => { if (!B) return ''; const v = fn(B); return v == null ? '' : 'B: ' + v; };
+  function rankedView (res, list, B, x) {
+    const lows = x.what === 'lows';
+    const groups = {};
+    for (const e of list) { const k = e.kind === 'corr' ? '💧 Corrections' : e.kind === 'treat' ? '🍬 Low treats' : normName(e.name); (groups[k] = groups[k] || []).push(e); }
+    let rows = Object.entries(groups).map(([name, l]) => ({ name, l, n: l.length, low: l.filter((e) => e.lowIn).length, rise: median(l.map(rise)), nadir: median(l.map((e) => e.nadir - e.pre)), carbs: median(l.map((e) => e.carbs).filter(Boolean)) }));
+    rows = lows ? rows.filter((r) => r.low).sort((p2, q2) => q2.low / q2.n - p2.low / p2.n || q2.low - p2.low) : rows.sort((p2, q2) => q2.rise - p2.rise);
+    const head = el('div', 'card ix-card ix-res');
+    head.appendChild(el('h3', null, lows ? '📉 Top low triggers' : '🍽️ Top spiking ' + (x.after === 'any' || x.after === 'meal' ? 'meals' : plain(nameOf(TRIG, x.after)).toLowerCase() + 's')));
+    head.appendChild(el('p', 'muted small', lows ? 'What came before a low, ranked by how often it went low' : 'Ranked by typical (median) peak rise within 4 h'));
+    if (lows) {
+      const all = list.length, nl = list.filter((e) => e.lowIn).length;
+      strip(head, [['Went low', all ? Math.round((nl / all) * 100) + '%' : '–', wasB(B, (b) => { const l = select(b.ev, x); return l.length ? Math.round((l.filter((e) => e.lowIn).length / l.length) * 100) + '%' : null; })], ['Lows', String(nl), ''], ['Typical low point', nl ? fmtD(median(list.filter((e) => e.lowIn).map((e) => e.nadir - e.pre))) : '–', '']]);
+      const tods = ['night', 'morning', 'afternoon', 'evening', 'late'].map((k) => [k, list.filter((e) => e.lowIn && e.tod === k).length]);
+      const mx = Math.max(1, ...tods.map((t) => t[1]));
+      const bars = el('div', 'ix-bars');
+      for (const [k, n] of tods) { const r = el('div', 'lows-bar'); r.appendChild(el('span', null, nameOf(TOD, k).replace(/ \d.*$/, ''))); const tr = el('span', 'lows-track'); const f = el('i'); f.style.width = (n / mx) * 100 + '%'; tr.appendChild(f); r.appendChild(tr); r.appendChild(el('b', null, String(n))); bars.appendChild(r); }
+      head.appendChild(bars);
+    }
+    if (!rows.length) { head.appendChild(el('p', 'ok-note', lows ? '🎉 Nothing here went low.' : 'No meals to rank.')); res.appendChild(head); return; }
+    const ol = el('ol', 'ix-rank');
+    rows.slice(0, 5).forEach((r, i) => {
+      const li = el('li'); const b = el('button', 'ix-rank-row'); b.type = 'button';
+      b.appendChild(el('span', 'ix-rank-n', (i + 1) + '.'));
+      b.appendChild(el('span', 'grow', r.name + (r.carbs ? ' (' + Math.round(r.carbs) + 'g)' : '')));
+      b.appendChild(el('b', lows ? 'ix-bad' : 'ix-warm', lows ? r.low + '/' + r.n + ' low' : fmtD(r.rise) + ' (' + r.n + '×)'));
+      b.appendChild(el('span', 'ix-chev', '›'));
+      b.addEventListener('click', () => drill(r.name, r.l, x));
+      li.appendChild(b); ol.appendChild(li);
+    });
+    head.appendChild(ol);
+    head.appendChild(el('p', 'muted small', 'Tap any row to see every event and its curve.'));
+    res.appendChild(head);
+  }
+  function abCurve (sets) {
+    const W2 = 320, Hh = 140, padL = 26, padR = 8, padT = 10, padB = 18, T = 4 * HOUR;
+    const meds = sets.map(([, l]) => { const out = []; for (let m = 0; m <= 240; m += 15) { const v = median(l.map((e) => { const p = e.raw.find((pp) => Math.abs(pp.t - e.t - m * MIN) <= 8 * MIN && pp.t <= e.end); return p ? p.mg - e.pre : null; })); if (v != null) out.push([m * MIN, v]); } return out; });
+    const ys = meds.flat().map((p) => p[1]);
+    const lo = Math.min(-36, ...ys), hi = Math.max(72, ...ys);
+    const x = (v) => padL + (v / T) * (W2 - padL - padR), y = (v) => padT + (1 - (v - lo) / (hi - lo)) * (Hh - padT - padB);
+    const svg = sv('svg', { viewBox: `0 0 ${W2} ${Hh}`, class: 'mini-chart ex-chart ix-ab-chart', role: 'img', 'aria-label': 'Typical curve for each group' });
+    svg.appendChild(sv('line', { x1: padL, x2: W2 - padR, y1: y(0), y2: y(0), class: 'mc-line' }));
+    for (const h of HOURS) { svg.appendChild(sv('line', { x1: x(h * HOUR), x2: x(h * HOUR), y1: padT, y2: Hh - padB, class: 'mc-grid' })); svg.appendChild(sv('text', { x: x(h * HOUR), y: Hh - 5, class: 'mc-x' }, h + ' h')); }
+    meds.forEach((m, i) => { if (m.length > 1) svg.appendChild(sv('path', { d: m.map(([a2, b2], j) => (j ? 'L' : 'M') + x(a2).toFixed(1) + ' ' + y(b2).toFixed(1)).join(''), class: 'ix-ab-' + (i ? 'b' : 'a') })); });
+    return svg;
+  }
+  function abView (res, list, x) {
+    let sets, title, tip;
+    if (x.what === 'prebolus') {
+      const m = list.filter((e) => e.preMin != null && e.carbs >= 10);
+      sets = [['⏰ Pre-bolus 15m+', m.filter((e) => e.preMin >= 15)], ['⚡ 0–5 min / after', m.filter((e) => e.preMin <= 5)]];
+      title = '⏰ Pre-bolus comparison';
+    } else {
+      const withEx = list.filter((e) => e.exAgo != null);
+      const walk = withEx.filter((e) => e.exKinds.has('walk') && !e.exKinds.has('strength')), str = withEx.filter((e) => e.exKinds.has('strength'));
+      sets = walk.length >= 2 && str.length >= 2 ? [['🚶 After a walk (0–24h)', walk], ['🏋️ After strength (0–24h)', str]] : [['🏃 0–24h after exercise', withEx], ['🛋️ No exercise before', list.filter((e) => e.exAgo == null)]];
+      title = '🏃 Exercise effect';
+      const late = withEx.filter((e) => e.lowIn && e.exAgo > 6 * HOUR).length;
+      if (late) tip = '⏳ ' + late + ' low' + (late === 1 ? '' : 's') + ' came 6–24 h after exercise: delayed lows are real, so check before bed after a workout.';
+    }
+    const card = el('div', 'card ix-card ix-res');
+    card.appendChild(el('h3', null, title + ' · ' + (sets[0][1].length + sets[1][1].length) + ' events'));
+    const two = el('div', 'ix-ab');
+    sets.forEach(([lab, l], i) => {
+      const s = summarize(l);
+      const inR = l.length ? Math.round((l.filter((e) => !e.lowIn && !e.highIn).length / l.length) * 100) : null;
+      const c = el('button', 'ix-ab-card ' + (i ? 'b' : 'a')); c.type = 'button';
+      c.appendChild(el('b', null, lab)); c.appendChild(el('span', 'muted small', l.length + ' event' + (l.length === 1 ? '' : 's')));
+      c.appendChild(el('span', 'small', 'Avg peak: ' + (s.rise != null ? fmtD(s.rise) : '–')));
+      c.appendChild(el('span', 'small', (inR != null ? inR + '% stayed in range' : '–') + ' · ' + Math.round(s.low * 100) + '% low'));
+      c.addEventListener('click', () => l.length && drill(lab, l, x));
+      two.appendChild(c);
+    });
+    card.appendChild(two);
+    if (sets[0][1].length && sets[1][1].length) {
+      card.appendChild(abCurve(sets));
+      const lg = el('div', 'muted small ix-legend'); lg.appendChild(el('span', 'ix-sw a')); lg.appendChild(document.createTextNode(' ' + plain(sets[0][0]) + '  ')); lg.appendChild(el('span', 'ix-sw b')); lg.appendChild(document.createTextNode(' ' + plain(sets[1][0]))); card.appendChild(lg);
+      const r0 = summarize(sets[0][1]).rise, r1 = summarize(sets[1][1]).rise;
+      if (r0 != null && r1 != null && sets[0][1].length >= 2 && sets[1][1].length >= 2) card.appendChild(el('p', 'ex-verdict ' + (r0 < r1 ? 'ok' : ''), '💡 ' + plain(sets[0][0]) + (r0 < r1 ? ' cut' : ' raised') + ' your typical peak by ' + amt(Math.abs(r1 - r0)) + ' ' + C.unitLabel() + ' vs ' + plain(sets[1][0]).toLowerCase() + '.'));
+    } else card.appendChild(el('p', 'muted small', 'Needs events in both groups. Try a longer time span (header) or log ' + (x.what === 'prebolus' ? 'bolus times with your meals.' : 'workouts.')));
+    if (tip) card.appendChild(el('p', 'ex-verdict warn small', tip));
+    res.appendChild(card);
+  }
+  function tableView (res, list, B, x, d) {
+    const card = el('div', 'card ix-card ix-res');
+    const nm = { meals: '🍽️ Meal outcomes', breakfast: '🍳 Breakfast outcomes', lunch: '🥪 Lunch outcomes', dinner: '🍝 Dinner outcomes', snack: '🍪 Snack outcomes', corr: '💧 ISF check', icr: '🍞 Carb ratio check', treats: '🍬 Low treat effectiveness' }[x.what] || 'Results';
+    card.appendChild(el('h3', null, nm + ' · ' + list.length + ' events'));
+    if (x.what === 'treats') { treatsView(card, d); res.appendChild(card); return; }
+    st.f = Object.assign(F0(), { kind: x.what === 'corr' ? ['corr'] : x.what === 'icr' ? ['meal'] : ['meal', 'mealcorr', 'food'] });
+    const s = summarize(list);
+    const bl = B ? select(B.ev, x) : null, bs = bl && bl.length ? summarize(bl) : null;
+    if (x.what === 'corr') {
+      // the same "clean corrections, lowest point" maths as the verdict below, so the numbers agree
+      const V = window.CGMHubVerdicts;
+      const perOf = (l, s2) => { const iv = V ? V.isfVerdict(l.map((e) => Object.assign({}, e, { units: e.units || 0, isfSet: e.isf }))) : null; return iv && iv.perU != null ? iv.perU : s2 && s2.perUnit; };
+      const per = perOf(list, s), perB = bl && bl.length ? perOf(bl, bs) : null;
+      card.appendChild(el('div', 'ix-big', per != null ? '1 unit drops you ' + amt(per) + ' ' + C.unitLabel() : 'Not enough clean corrections yet'));
+      if (perB != null) card.appendChild(el('span', 'ix-pill-was', 'B: ' + amt(perB) + ' (' + d.p.cmp.label + ')'));
+      strip(card, [['Start', s.pre != null ? C.fmtBG(s.pre) : '–', ''], ['1h', s.d[1] != null ? signed(s.d[1]) : '–', ''], ['2h', s.d[2] != null ? signed(s.d[2]) : '–', ''], ['3h', s.d[3] != null ? signed(s.d[3]) : '–', ''], ['ISF set', s.isf != null ? amt(s.isf) : '–', '']]);
+    } else {
+      const best = (() => { const m = list.filter((e) => e.preMin != null); const pre = m.filter((e) => e.preMin >= 15), late = m.filter((e) => e.preMin <= 5); const p1 = median(pre.map(rise)), p2 = median(late.map(rise)); return pre.length >= 2 && late.length >= 1 && p1 < p2 ? '15m+ pre' + (median(pre.map((e) => e.protein)) >= 15 ? ' & 15g+ prot' : '') : null; })();
+      strip(card, [['Avg peak', s.rise != null ? fmtD(s.rise) : '–', bs && bs.rise != null ? 'B: ' + signed(bs.rise) : ''], ['Went low', Math.round(s.low * 100) + '% (' + list.filter((e) => e.lowIn).length + '/' + list.length + ')', bs ? 'B: ' + Math.round(bs.low * 100) + '%' : ''], ['Best', best || '–', '']]);
+    }
+    const ch = el('div', 'ex-chart-box'); ch.appendChild(overlay(list)); ch.appendChild(el('div', 'muted small', 'Every event lined up at the start · bold = typical · red = went low')); card.appendChild(ch);
+    if (x.what === 'corr' || x.what === 'icr') card.appendChild(smartVerdict(list, x.what === 'corr' ? 'corr' : 'meal', '', true));
+    card.appendChild(outcomeTable(list));
+    const det = el('details', 'why-more'); det.appendChild(el('summary', null, '📋 Full table (every column, copyable)')); det.appendChild(eventTable(list)); card.appendChild(det);
+    res.appendChild(card);
+  }
+  // the short swipeable table: Meal/Date sticky, then Pre-bolus · ICR/ISF · Peak · 1/2/3 h · Outcome
+  function outcomeTable (list) {
+    const wrap = el('div', 'ex-tbl-scroll ix-otbl-wrap');
+    const t = el('table', 'ex-tbl ix-otbl');
+    const hr = el('tr'); ['Meal / Date', 'Pre-bolus', 'ICR/ISF', 'Peak', '1h', '2h', '3h', 'Outcome'].forEach((h) => hr.appendChild(el('th', null, h)));
+    t.appendChild(el('thead')).appendChild(hr);
+    const tb = el('tbody');
+    for (const e of list.slice().sort((a2, b2) => b2.t - a2.t).slice(0, 60)) {
+      const tr = el('tr', 'tap');
+      const oc = e.lowIn ? ['Went low', 'low'] : rise(e) > 90 ? ['High spike', 'hi2'] : e.highIn ? ['Spike', 'hi'] : ['In range', 'ok'];
+      const cells = [new Date(e.t).toLocaleDateString([], { month: 'short', day: 'numeric' }) + ' · ' + (e.kind === 'corr' ? 'Correction ' + (Math.round(e.units * 10) / 10) + 'u' : normName(e.name) + (e.carbs ? ' (' + Math.round(e.carbs) + 'g)' : '')),
+        e.preMin == null ? '–' : e.preMin > 0 ? e.preMin + 'm pre' : e.preMin === 0 ? '0m' : Math.abs(e.preMin) + 'm late',
+        e.kind === 'corr' ? (e.isfSet != null ? String(e.isfSet) : '–') : e.icrSet != null ? '1:' + e.icrSet : '–', signed(rise(e)),
+        e.at[1] != null ? signed(e.at[1] - e.pre) : '–', e.at[2] != null ? signed(e.at[2] - e.pre) : '–', e.at[3] != null ? signed(e.at[3] - e.pre) : '–'];
+      cells.forEach((c) => tr.appendChild(el('td', null, c)));
+      const td = el('td'); td.appendChild(el('span', 'ix-oc ' + oc[1], oc[0])); tr.appendChild(td);
+      tr.addEventListener('click', () => window.CGMHubMini && window.CGMHubMini.open('🔎 ' + e.name, e.t - 30 * MIN, e.t + 4.5 * HOUR, { mark: e.t, cut: e.end < e.t + 4 * HOUR ? e.end : null }));
+      tb.appendChild(tr);
+    }
+    t.appendChild(tb); wrap.appendChild(t);
+    const box = el('div');
+    box.appendChild(el('div', 'muted small', 'Swipe for more columns → · tap a row for its curve'));
+    box.appendChild(wrap);
+    return box;
+  }
+  function treatsView (card, d) {
+    const Lw = window.CGMHubLows;
+    if (!Lw) return;
+    const r = Lw.compute(d.A.series, d.A.trs);
+    if (!r.treats.length) { card.appendChild(el('p', 'muted', 'No low treatments logged in this period.')); return; }
+    card.appendChild(el('p', 'muted small', 'Ranked by fast recovery without overshooting'));
+    const score = (t) => (t.r30 || 0) - (t.bounceOf ? (t.bounce / t.bounceOf) * 60 : 0);
+    const ol = el('ol', 'ix-rank');
+    const ranked = r.treats.slice().sort((a2, b2) => score(b2) - score(a2));
+    const h3 = card.querySelector('h3'); if (h3) h3.textContent = '🍬 Low treat effectiveness · ' + r.used.length + ' treats';
+    ranked.forEach((t, i) => {
+      const li = el('li'); const row = el('div', 'ix-rank-row');
+      row.appendChild(el('span', 'ix-rank-n', (i + 1) + '.'));
+      const mid = el('span', 'grow'); mid.appendChild(el('b', null, t.name + ' (' + t.n + '×)' + (t.carbs != null ? ' · ' + Math.round(t.carbs) + 'g' : '')));
+      mid.appendChild(el('div', 'muted small', (t.r30 != null ? signed(t.r30) + ' at 30m' : '–') + ' · ' + (t.bounceOf ? Math.round((t.bounce / t.bounceOf) * 100) + '% rebound' : 'no rebound data') + (t.back != null ? ' · back in range ' + Math.round(t.back / MIN) + ' min' : '')));
+      row.appendChild(mid);
+      const rb = t.bounceOf ? t.bounce / t.bounceOf : 0;
+      row.appendChild(el('span', 'small ' + (rb <= 0.15 ? 'ix-good' : rb >= 0.4 ? 'ix-warm' : ''), rb <= 0.15 ? '🟢 Steady' : rb >= 0.4 ? '⚡ Overshoots' : '🐢 OK'));
+      li.appendChild(row); ol.appendChild(li);
+    });
+    card.appendChild(ol);
+    const best = ranked.length > 1 ? ranked.filter((t) => t.bounceOf && t.bounce / t.bounceOf <= 0.15)[0] : null;
+    if (best) card.appendChild(el('p', 'ex-verdict ok small', '💡 ' + best.name + ' gave the steadiest recovery with the lowest rebound risk.'));
+  }
+  // drill-down sheet: every curve + the typical one, pre-bolus split, clues, save / pin
+  function drill (title, list, x) {
+    const HS = window.CGMHubHomeSheets;
+    if (!HS || !HS.sheet) return;
+    HS.sheet('🔎 ' + title, (c) => {
+      const s = summarize(list);
+      c.appendChild(el('p', 'small', list.length + ' event' + (list.length === 1 ? '' : 's') + ' · typical peak ' + (s.rise != null ? fmtD(s.rise) : '–') + ' · ' + Math.round(s.low * 100) + '% went low'));
+      c.appendChild(overlay(list));
+      c.appendChild(el('div', 'muted small', 'Every event lined up at the start · bold = typical · red = went low'));
+      const pre = list.filter((e) => e.preMin != null);
+      if (pre.length) {
+        const a15 = pre.filter((e) => e.preMin >= 15), a5 = pre.filter((e) => e.preMin <= 5);
+        c.appendChild(el('div', 'ix-pat-h', 'Pre-bolus'));
+        c.appendChild(el('p', 'small', '⏰ 15m+ before: ' + a15.length + (a15.length ? ' · peak ' + fmtD(median(a15.map(rise))) : '') + '   ⚡ 0–5 min: ' + a5.length + (a5.length ? ' · peak ' + fmtD(median(a5.map(rise))) : '')));
+      }
+      const cl = Object.entries(CTXF).map(([k, f]) => [k, list.filter(f).length]).filter(([, n]) => n >= 2).sort((p2, q2) => q2[1] - p2[1]).slice(0, 5);
+      if (cl.length) { c.appendChild(el('div', 'ix-pat-h', 'Showed up with')); const ul = el('ul', 'ix-clues'); cl.forEach(([k, n]) => ul.appendChild(el('li', null, CTXL[k] + ' (' + n + '/' + list.length + ')'))); c.appendChild(ul); }
+      const rows = el('div', 'ix-drill-rows');
+      list.slice().sort((a2, b2) => b2.t - a2.t).slice(0, 12).forEach((e) => { const r = el('button', 'ix-ex-row small'); r.type = 'button'; r.textContent = new Date(e.t).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' }) + ' ' + C.clockTime(e.t) + ' · ' + C.fmtBG(e.pre) + ' → peak ' + signed(rise(e)) + (e.lowIn ? ' · ⬇️' : ''); r.addEventListener('click', () => window.CGMHubMini && window.CGMHubMini.open('🔎 ' + e.name, e.t - 30 * MIN, e.t + 4.5 * HOUR, { mark: e.t })); rows.appendChild(r); });
+      c.appendChild(rows);
+      const act = el('div', 'hs-actions');
+      const sv2 = el('button', 'btn', '⭐ Save question'); sv2.type = 'button'; sv2.addEventListener('click', () => { if (!pins().some((p) => sameQ(p.q, x))) { C.S.exSaved = [{ label: title.slice(0, 30), q: JSON.parse(JSON.stringify(x)) }].concat(pins()).slice(0, 12); C.saveSettings(); } sv2.textContent = '⭐ Saved'; render(); });
+      act.appendChild(sv2);
+      const G = window.CGMHubGame;
+      if (G) {
+        const txt = x.what === 'lows' ? 'Keep a small snack ready 2–3 h after ' + title + ' for 3 days.' : 'Pre-bolus 15 min before ' + title + ' for 3 days and compare the peak.';
+        const pin = el('button', 'btn primary', '📌 Pin to Goals'); pin.type = 'button';
+        pin.addEventListener('click', () => { HS.close(); G.startExperiment({ id: 'ex_' + x.what + '_' + normName(title).toLowerCase().replace(/\W+/g, '_'), title: title, icon: x.what === 'lows' ? '📉' : '📈', experiment: txt }); });
+        act.appendChild(pin);
+      }
+      c.appendChild(act);
+    }, 'ix-drill');
+  }
+
+  // ---------- the page ----------
+  function pill (label, list, cur, on) {
+    const wrap = el('label', 'ix-qpill');
+    const s = el('select'); s.setAttribute('aria-label', label);
+    for (const [k, t] of list) s.appendChild(new Option(t, k));
+    s.value = cur; s.addEventListener('change', () => on(s.value));
+    wrap.appendChild(s); return wrap;
+  }
+  function ctxSheet () {
+    const HS = window.CGMHubHomeSheets;
+    if (!HS || !HS.sheet) return;
+    const sel = new Set(q.ctx);
+    HS.sheet('Add context filters', (c) => {
+      const go = el('button', 'btn primary ix-apply'); go.type = 'button';
+      const paint = () => { go.textContent = sel.size ? 'Apply ' + sel.size + ' context filter' + (sel.size === 1 ? '' : 's') : 'Apply (no filters)'; };
+      const clr = el('button', 'link small ix-clear', 'Clear all'); clr.type = 'button'; clr.addEventListener('click', () => { sel.clear(); c.querySelectorAll('.chip.on').forEach((b) => { b.classList.remove('on'); b.setAttribute('aria-pressed', 'false'); }); paint(); });
+      c.appendChild(clr);
+      for (const [h, items] of CTX) {
+        c.appendChild(el('div', 'ix-pat-h', h));
+        const row = el('div', 'chips');
+        for (const [k, t] of items) { const b = el('button', 'chip' + (sel.has(k) ? ' on' : ''), t); b.type = 'button'; b.setAttribute('aria-pressed', String(sel.has(k))); b.addEventListener('click', () => { if (sel.has(k)) sel.delete(k); else sel.add(k); b.classList.toggle('on', sel.has(k)); b.setAttribute('aria-pressed', String(sel.has(k))); paint(); }); row.appendChild(b); }
+        c.appendChild(row);
+      }
+      go.addEventListener('click', () => { q.ctx = [...sel]; text = describe(q); HS.close(); render(); });
+      paint(); c.appendChild(go);
+    }, 'ix-ctx-sheet');
+  }
+  function setQ (n, t) { q = n; text = t != null ? t : describe(n); render(); }
+  function ask (t) { const n = parse(t); if (n) setQ(n, t); if (H()) H().setTab('explore'); C.go('trends'); }
   async function render () {
     const box = $('ex-body');
-    if (!box || busy) return;
+    if (!box) return;
+    const p = period();
+    if (p.tab && p.tab !== 'explore') return;
+    if (busy) { again = true; return; }
     box.textContent = '';
-    // quick check: pick what to check, then just the one follow-up that matters for it
-    const qc = el('div', 'ex-quick');
-    qc.appendChild(el('div', 'small b', '⚡ Quick check: what do you want to look at?'));
-    const qrow = el('div', 'ex-qrow');
-    for (const q of QUICK) {
-      const c = el('button', 'ex-qbtn' + (st.quick === q.key ? ' on' : '')); c.type = 'button'; c.setAttribute('aria-pressed', String(st.quick === q.key));
-      c.appendChild(el('b', null, q.label)); c.appendChild(el('small', null, q.sub));
-      c.addEventListener('click', () => { st.quick = q.key; st.preset = ''; st.f = Object.assign(F0(), JSON.parse(JSON.stringify(q.f))); render(); });
-      qrow.appendChild(c);
+    // search + save
+    const sb = el('form', 'ix-search'); sb.setAttribute('role', 'search');
+    sb.appendChild(el('span', 'ix-search-ic', '🔍'));
+    const inp = el('input'); inp.type = 'search'; inp.placeholder = 'Ask your data…'; inp.value = text; inp.setAttribute('aria-label', 'Ask your data a question'); inp.enterKeyHint = 'search';
+    sb.appendChild(inp);
+    const saved = pins().some((x) => sameQ(x.q, q));
+    const star = el('button', 'ix-star' + (saved ? ' on' : ''), saved ? '★ Saved' : '☆ Save'); star.type = 'button'; star.setAttribute('aria-pressed', String(saved));
+    star.addEventListener('click', togglePin); sb.appendChild(star);
+    const hint = el('p', 'muted small ix-hint'); hint.hidden = true;
+    sb.addEventListener('submit', (e) => { e.preventDefault(); const n = parse(inp.value); if (n) setQ(n, inp.value); else { hint.hidden = false; hint.textContent = 'Try words like “lows after lunch”, “which meals spike me”, “pre-bolus”, “overnight ISF” or “low treats”.'; } });
+    box.appendChild(sb); box.appendChild(hint);
+    // pinned favourites
+    const pr = el('div', 'ix-scroll-row');
+    for (const x of pins()) { const c = el('button', 'chip ix-pinchip' + (sameQ(x.q, q) ? ' on' : ''), '📌 ' + x.label); c.type = 'button'; c.addEventListener('click', () => setQ(JSON.parse(JSON.stringify(x.q)), x.label)); pr.appendChild(c); }
+    box.appendChild(pr);
+    // ready-made questions (until you ask something)
+    if (!text) {
+      const rr = el('div', 'ix-ready');
+      READY.forEach((t, i) => { const c = el('button', 'ix-ready-btn', READY_IC[i] + ' ' + t); c.type = 'button'; c.addEventListener('click', () => setQ(parse(t), t)); rr.appendChild(c); });
+      box.appendChild(rr);
     }
-    qc.appendChild(qrow);
-    const Q = QUICK.find((q) => q.key === st.quick);
-    if (Q) {
-      qc.appendChild(el('p', 'muted small ex-tip', Q.tip));
-      for (const [title, key, items] of Q.ask) {
-        qc.appendChild(el('div', 'small b', title));
-        const row = el('div', 'chips ex-chips');
-        const any = el('button', 'chip' + (!st.f[key].length ? ' on' : ''), 'Any'); any.type = 'button';
-        any.addEventListener('click', () => { st.f[key] = []; render(); }); row.appendChild(any);
-        for (const [v, label] of items) {
-          const on = st.f[key].includes(v);
-          const c = el('button', 'chip' + (on ? ' on' : ''), label); c.type = 'button'; c.setAttribute('aria-pressed', String(on));
-          c.addEventListener('click', () => { st.f[key] = on ? st.f[key].filter((x) => x !== v) : st.f[key].concat([v]); render(); });
-          row.appendChild(c);
-        }
-        qc.appendChild(row);
-      }
-      if (Q.key === 'icr') {
-        const lab = el('label', 'check small'); const cb = el('input'); cb.type = 'checkbox'; cb.checked = st.f.start.length === 1 && st.f.start[0] === 'in';
-        cb.addEventListener('change', () => { st.f.start = cb.checked ? ['in'] : []; render(); });
-        lab.appendChild(cb); lab.appendChild(el('span', null, ' Only when I started in range (takes corrections out of it)'));
-        qc.appendChild(lab);
-      }
-      qc.appendChild(el('div', 'small b', 'Over the last'));
-      chips(qc, [[7, '7 days'], [14, '14 days'], [30, '30 days'], [90, '90 days']], st.days, (v) => { st.days = v; data = null; render(); });
+    // build-a-question sentence
+    const bq = el('div', 'ix-build');
+    bq.appendChild(el('div', 'muted small', 'Build a question'));
+    const sent = el('div', 'ix-sentence');
+    sent.appendChild(el('span', null, 'Show'));
+    sent.appendChild(pill('What', WHAT, q.what, (v) => setQ(Object.assign({}, q, { what: v }))));
+    sent.appendChild(el('span', null, 'in'));
+    sent.appendChild(pill('When', WHEN, q.when, (v) => setQ(Object.assign({}, q, { when: v }))));
+    if (['spikes', 'lows', 'corr', 'exercise'].includes(q.what)) { sent.appendChild(el('span', null, 'after')); sent.appendChild(pill('After', TRIG, q.after, (v) => setQ(Object.assign({}, q, { after: v })))); }
+    const cx = el('button', 'ix-ctx-btn', '＋ Context' + (q.ctx.length ? ' (' + q.ctx.length + ')' : '')); cx.type = 'button'; cx.addEventListener('click', ctxSheet);
+    sent.appendChild(cx);
+    bq.appendChild(sent);
+    if (q.ctx.length) {
+      const cr = el('div', 'chips ix-active');
+      for (const k of q.ctx) { const c = el('button', 'chip on', CTXL[k] + ' ✕'); c.type = 'button'; c.setAttribute('aria-label', 'Remove ' + plain(CTXL[k])); c.addEventListener('click', () => setQ(Object.assign({}, q, { ctx: q.ctx.filter((z) => z !== k) }))); cr.appendChild(c); }
+      bq.appendChild(cr);
     }
-    box.appendChild(qc);
-    // presets (shortcuts that set the filters below), inside the full filters
-    const pre = el('div', 'chips ex-presets');
-    for (const p of PRESETS) { const c = el('button', 'chip' + (st.preset === p.key ? ' on' : ''), p.label); c.type = 'button'; c.addEventListener('click', () => { st.preset = p.key; st.quick = ''; st.f = Object.assign(F0(), JSON.parse(JSON.stringify(p.f))); render(); }); pre.appendChild(c); }
-    const P = PRESETS.find((p) => p.key === st.preset);
-    // filters: tap any number of chips in each group
-    const names = (group, key) => st.f[key].map((v) => (group.find((g) => g[0] === v) || ['', v])[1].replace(/^[^A-Za-z]+/, '').replace(/ \d.*$/, '')).join(' / ');
-    const sumTxt = [st.f.kind.length ? names(KIND, 'kind') : 'everything', st.f.slot.length ? names(SLOT, 'slot') : '', st.f.tod.length ? names(TOD, 'tod') : '', st.f.start.length ? 'starting ' + names(START, 'start').toLowerCase() : '', st.f.after.length ? names(AFTER, 'after').toLowerCase() : '', st.days + ' days'].filter(Boolean).join(' · ');
-    const fl = el('details', 'ex-filters'); fl.appendChild(el('summary', null, '⚙️ ' + (st.quick ? 'All filters' : 'Filters') + ': ' + sumTxt));
-    fl.appendChild(el('div', 'small b', 'Shortcuts'));
-    fl.appendChild(pre);
-    if (P) fl.appendChild(el('p', 'muted small ex-tip', P.tip));
-    const group = (title, key, items) => {
-      fl.appendChild(el('div', 'small b', title));
-      const row = el('div', 'chips ex-chips');
-      for (const [v, label] of items) {
-        const on = st.f[key].includes(v);
-        const c = el('button', 'chip' + (on ? ' on' : ''), label); c.type = 'button'; c.setAttribute('aria-pressed', String(on));
-        c.addEventListener('click', () => { st.f[key] = on ? st.f[key].filter((x) => x !== v) : st.f[key].concat([v]); st.preset = ''; render(); });
-        row.appendChild(c);
-      }
-      fl.appendChild(row);
-    };
-    fl.appendChild(el('p', 'muted small', 'Tap as many as you like. Nothing picked in a group = any.'));
-    group('Type', 'kind', KIND);
-    group('Meal', 'slot', SLOT);
-    group('Time of day', 'tod', TOD);
-    group('Glucose before', 'start', START);
-    group('What happened after', 'after', AFTER);
-    fl.appendChild(el('div', 'small b', 'Time span'));
-    chips(fl, [[3, '3 days'], [7, '7 days'], [14, '14 days'], [30, '30 days'], [60, '60 days'], [90, '90 days']], st.days, (v) => { st.days = v; data = null; render(); });
-    const clr = el('button', 'link small', 'Clear all filters'); clr.type = 'button';
-    clr.addEventListener('click', () => { st.f = F0(); st.preset = ''; st.quick = ''; render(); });
-    fl.appendChild(clr);
-    fl.open = exOpen || (!st.preset && !st.quick);
-    fl.addEventListener('toggle', () => { exOpen = fl.open; });
-    box.appendChild(fl);
+    box.appendChild(bq);
     const res = el('div', 'ex-res'); box.appendChild(res);
+    const basal = $('ix-basal-card');
+    const view = viewOf(q);
+    if (basal) basal.hidden = view !== 'basal';
+    if (view === 'basal') { res.appendChild(el('p', 'muted small', 'Uses its own nights setting below (not the header period).')); if (window.CGMHubBasal) window.CGMHubBasal.render(); return; }
     res.appendChild(el('p', 'muted small', 'Looking…'));
     busy = true;
     let d;
     try { d = await load(); } catch (e) { res.textContent = ''; res.appendChild(el('p', 'muted', 'Couldn’t load your data (offline?).')); busy = false; return; }
     busy = false;
+    if (again) { again = false; render(); return; }
     res.textContent = '';
-    const list = filter(d.ev, st.f);
-    // before / after a settings change
-    if (d.changes.length) {
-      const sp = el('label', 'field ex-split'); sp.appendChild(el('span', null, '📜 Compare before / after a change'));
-      const sel = el('select');
-      sel.appendChild(new Option('No comparison', ''));
-      for (const c of d.changes) sel.appendChild(new Option(new Date(c.t).toLocaleDateString([], { day: 'numeric', month: 'short' }) + ' · ' + (window.CGMHubChanges.KINDS[c.what] || ['', c.what])[1] + ': ' + c.from + ' → ' + c.to, String(c.t)));
-      sel.value = st.split; sel.addEventListener('change', () => { st.split = sel.value; render(); });
-      sp.appendChild(sel); res.appendChild(sp);
-    }
-    if (!list.length) { res.appendChild(el('p', 'muted', 'Nothing matches. Try another preset, a longer time span, or looser filters.')); return; }
-    const split = Number(st.split) || 0;
-    const groups = split ? [['Before', list.filter((e) => e.t < split)], ['After', list.filter((e) => e.t >= split)]] : [['', list]];
-    const sums = groups.map(([n, l]) => [n, l, summarize(l)]);
-    // the numbers
-    const tbl = el('div', 'ex-table' + (split ? ' two' : ''));
-    const row = (label, vals, cls) => { const r = el('div', 'ex-row' + (cls ? ' ' + cls : '')); r.appendChild(el('span', null, label)); vals.forEach((v) => r.appendChild(el('b', null, v))); tbl.appendChild(r); };
-    if (split) row('', sums.map(([n, l]) => n + ' (' + l.length + ')'), 'head');
-    else row('Events', [String(list.length)]);
-    row('Starting at', sums.map(([, , s]) => (s.pre != null ? C.fmtBG(s.pre) : '–')));
-    for (const h of HOURS) row(h + ' h later', sums.map(([, , s]) => (s.nAt[h] ? signed(s.d[h]) + (s.nAt[h] < s.n ? ' (' + s.nAt[h] + ')' : '') : '–')));
-    row('Went low', sums.map(([, l, s]) => (l.length ? Math.round(s.low * 100) + '%' : '–')));
-    const M = mode();
-    if (M.type !== 'corr') row(M.type === 'treat' ? 'Carbs' : 'Carbs · insulin', sums.map(([, , s]) => (s.carbs != null ? Math.round(s.carbs) + ' g' : '–') + (M.type !== 'treat' ? ' · ' + (s.units != null ? Math.round(s.units * 10) / 10 + ' u' : '–') : '')));
-    if (M.type === 'corr') {
-      row('Insulin', sums.map(([, , s]) => (s.units != null ? Math.round(s.units * 10) / 10 + ' u' : '–')));
-      row('1 unit dropped you', sums.map(([, , s]) => (s.perUnit != null ? amt(s.perUnit) + ' ' + C.unitLabel() : '–')), 'key');
-      row('Your ISF says', sums.map(([, , s]) => (s.isf != null ? amt(s.isf) + ' ' + C.unitLabel() : '–')));
-    }
-    res.appendChild(tbl);
-    res.appendChild(el('p', 'muted small', 'Changes are the typical (median) value from where you started. Each event only counts until the next food or dose; (n) = how many lasted that long.'));
-    // what it means
-    const smart = window.CGMHubVerdicts && (M.type === 'corr' || M.type === 'meal');
-    if (smart) {
-      // the ICR check looks at every meal in the same filters (any start), so lows can't hide
-      const wide = M.type === 'meal' ? filter(d.ev, Object.assign({}, st.f, { kind: ['meal', 'mealcorr'], start: [] })) : list;
-      const wg = split ? [['Before', wide.filter((e) => e.t < split)], ['After', wide.filter((e) => e.t >= split)]] : [['', wide]];
-      wg.forEach(([n, l], i) => res.appendChild(smartVerdict(l, M.type, n, i === wg.length - 1)));
-    } else for (const [n, , s] of sums) { const v = verdict(s); if (v.text) res.appendChild(el('p', 'ex-verdict ' + v.cls, (n ? n + ': ' : '') + v.text)); }
-    // chart
-    const ch = el('div', 'ex-chart-box');
-    ch.appendChild(overlay(list));
-    ch.appendChild(el('div', 'muted small', 'Every event lined up at the start · bold = typical · red = went low'));
-    res.appendChild(ch);
-    // every event in a table, with average and median at the bottom
-    res.appendChild(eventTable(list));
+    const list = select(d.A.ev, q);
+    res.appendChild(el('p', 'muted small ix-scope', d.p.label + ' · ' + list.length + ' event' + (list.length === 1 ? '' : 's') + (d.p.cmp ? ' · B = ' + d.p.cmp.label : '') + (list.length < 3 && d.p.days < 30 ? ' · try 30d in the header for more' : '')));
+    if (!list.length && view !== 'table') { res.appendChild(el('p', 'muted', 'Nothing matches. Try a longer time span in the header, or fewer context filters.')); return; }
+    if (view === 'ranked') rankedView(res, list, d.B, q);
+    else if (view === 'ab') abView(res, list, q);
+    else tableView(res, list, d.B, q, d);
   }
+  if (window.CGMHubHistory) window.CGMHubHistory.onChange((p) => { if (p.tab === 'explore' && !$('view-trends').hidden) render(); });
 
   // ---------- the table: one row per event + Average / Median ----------
   const mean = (a) => { a = a.filter((x) => x != null && isFinite(x)); return a.length ? a.reduce((s2, x) => s2 + x, 0) / a.length : null; };
@@ -464,20 +710,16 @@
     return wrap;
   }
 
-  C.hooks.view.push((v) => { if (v === 'trends') render(); });
   C.hooks.logSaved.push(() => { data = null; });
-  // from a "did it help?" reminder: the right question, split at that change
+  // from a "did it help?" reminder: the right question, before vs after that change
   function focusChange (c) {
-    const slotOf = (w) => { const m = /^(\d\d):/.exec(w || ''); if (!m) return []; const h = Number(m[1]); return h >= 4 && h < 11 ? ['breakfast'] : h >= 11 && h < 16 ? ['lunch'] : h >= 16 && h < 22 ? ['dinner'] : []; };
-    st.f = F0();
-    if (c.what === 'isf') st.f.kind = ['corr'];
-    else if (c.what === 'ratio') { st.f.kind = ['meal']; st.f.start = ['in']; st.f.slot = slotOf(c.win); }
-    else if (c.what === 'basal' || c.what === 'target') st.f.after = [];
-    st.preset = ''; st.quick = c.what === 'isf' ? 'isf' : c.what === 'ratio' ? 'icr' : ''; st.split = String(c.t);
-    st.days = [14, 30, 60, 90].find((d) => d * DAY >= (Date.now() - c.t) * 2) || 90;
-    data = null;
+    const slotOf = (w) => { const m = /^(\d\d):/.exec(w || ''); if (!m) return 'meals'; const h = Number(m[1]); return h >= 4 && h < 11 ? 'breakfast' : h >= 11 && h < 16 ? 'lunch' : h >= 16 && h < 22 ? 'dinner' : 'meals'; };
+    const n = Q0(); n.after = 'any';
+    n.what = c.what === 'isf' ? 'corr' : c.what === 'ratio' ? slotOf(c.win) : 'lows';
+    q = n; text = describe(n); data = null;
+    const days = [7, 14, 30, 90].find((x) => x * DAY >= Date.now() - c.t) || 90;
     C.go('trends');
-    setTimeout(() => { render(); const card = $('ex-card'); if (card) card.scrollIntoView({ behavior: 'smooth' }); }, 300);
+    if (H()) { H().setTab('explore'); H().setRange(days, 'change:' + c.t); }
   }
-  window.CGMHubExplore = { render, events, summarize, filter, focusChange };
+  window.CGMHubExplore = { render, events, summarize, filter, focusChange, ask, parse, describe, select };
 })();

@@ -412,5 +412,5 @@
     }, 'hs-sensor');
   }
 
-  window.CGMHubHomeSheets = { alert, legend, event, close, sensor };
+  window.CGMHubHomeSheets = { alert, legend, event, close, sensor, sheet: open, toast };
 })();

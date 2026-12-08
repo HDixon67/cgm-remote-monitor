@@ -69,7 +69,7 @@
     snackbag: { icon: '🧃', text: 'Check you have low snacks in your bag', manual: true },
     bedcheck: { icon: '🌙', text: 'Check your glucose before bed', manual: true },
     stretch: { icon: '🧘', text: 'Do 5 minutes of stretching', manual: true },
-    trends: { icon: '📈', text: 'Peek at your Trends tab', auto: (d, k) => [used('trends', k) ? 1 : 0, 1] },
+    trends: { icon: '📈', text: 'Peek at your Insights tab', auto: (d, k) => [used('trends', k) ? 1 : 0, 1] },
     // more everyday quests (check themselves)
     water2: { icon: '💧', text: 'Log 2 glasses of water', auto: (d) => [d.waters, 2] },
     exercise: { icon: '🏃', text: 'Log some exercise (any amount!)', auto: (d) => [d.exercise ? 1 : 0, 1] },
@@ -1004,7 +1004,7 @@
         const r = ex.result;
         card.appendChild(el('p', null, `Before: ${r.before.hits} of ${r.before.elig} · During: ${r.during.hits} of ${r.during.elig}. ` + (r.better ? 'It happened less often. 🎉 Worth keeping up, and worth telling your care team.' : r.worse ? 'It happened more often this week. That’s useful to know too. Try a different experiment, or talk it over with your care team.' : 'About the same so far. One week is short; patterns can take longer to shift.')));
       } else card.appendChild(el('p', 'muted small', 'Working out before vs after…'));
-      const again = el('button', 'btn', ex.boss ? 'Clear and pick a new boss quest' : 'Clear and pick a new one in Trends'); again.type = 'button';
+      const again = el('button', 'btn', ex.boss ? 'Clear and pick a new boss quest' : 'Clear and pick a new one in Insights'); again.type = 'button';
       again.addEventListener('click', () => { if (ex.tune && ex.tune.applied && window.CGMHubTune && !confirm('Keep the ' + ex.tune.slot + ' carb ratio change?\n\nOK = keep it · Cancel = put it back')) window.CGMHubTune.undo(ex); G.experiment = null; save(); if (ex.boss) render(); else C.go('trends'); });
       card.appendChild(again);
     }
