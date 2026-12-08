@@ -27,7 +27,7 @@
     if (RX.food.test(t)) out.push(['🍽️', 'Eating out: look up the carbs ahead, and pre-bolus once the food is ordered.']);
     if (RX.alcohol.test(t)) out.push(['🍷', 'Alcohol can drop you hours later, even overnight. Eat with it and check before bed.']);
     if (RX.drive.test(t)) out.push(['🚗', 'Driving / travel: be above ' + C.fmtBG(90) + ' before you go, keep low treats and supplies with you.']);
-    if (RX.doctor.test(t)) out.push(['🩺', 'Appointment: bring your 📄 doctor report (Trends tab).', 'report']);
+    if (RX.doctor.test(t)) out.push(['🩺', 'Appointment: bring your 📄 doctor report (📄 on Insights).', 'report']);
     if (RX.stress.test(t)) out.push(['😬', 'Stress can push glucose up. Keep an eye on it.']);
     if (!ev.allDay && !RX.food.test(t)) {
       const d = new Date(ev.start); const noon = new Date(d).setHours(12, 0, 0, 0), one = new Date(d).setHours(13, 0, 0, 0);

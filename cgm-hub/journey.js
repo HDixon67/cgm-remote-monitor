@@ -124,7 +124,7 @@
     { icon: '🌿', place: 'Mossy Clearing', title: 'Data & Basal Baseline', item: ['⛺', 'Cozy tent'],
       blurb: 'Every map starts with knowing where you stand. Clean basal nights + meals with a starting number = a baseline you can trust.',
       steps: [
-        ['basal', '🌙', 'Log 5 clean basal nights', 5, () => Object.keys(J.basal).length, 'No food or rapid insulin for ~4 h before your night window (🌙 Basal check on Trends).'],
+        ['basal', '🌙', 'Log 5 clean basal nights', 5, () => Object.keys(J.basal).length, 'No food or rapid insulin for ~4 h before your night window (Insights → Explore → 🌙 Overnight basal).'],
         ['premeal', '🍽️', 'Log 10 meals with a pre-meal CGM reading', 10, () => Object.keys(J.meals).length, 'Any meal logged while your CGM is reading counts.'],
       ] },
     { icon: '🌲', place: 'Whispering Pines', title: 'Taming the Lows', item: ['🔥', 'Campfire'],
@@ -482,7 +482,7 @@
       card.appendChild(box);
     }
     if (!any) card.appendChild(el('p', 'muted small', 'Nothing to look into right now. When you go over ' + C.fmtBG(180) + ' or under ' + C.fmtBG(72) + ', the app notes what it can see and you add the rest for +15 XP. A 3-hour check pops up after meals (+20).'));
-    if (J.tags.length) { const go = el('button', 'link small', 'See what keeps causing these in Trends →'); go.type = 'button'; go.addEventListener('click', () => C.go('trends')); card.appendChild(go); }
+    if (J.tags.length) { const go = el('button', 'link small', 'See what keeps causing these in Insights → Patterns →'); go.type = 'button'; go.addEventListener('click', () => { C.go('trends'); if (window.CGMHubHistory) window.CGMHubHistory.setTab('patterns'); }); card.appendChild(go); }
     const ids = [];
     for (let i = J.tags.length - 1; i >= 0 && ids.length < 3; i--) if (!ids.includes(J.tags[i].id)) ids.push(J.tags[i].id);
     if (ids.length) {

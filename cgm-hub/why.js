@@ -280,20 +280,23 @@
   const matches = (sw, r) => r.kind === sw.kind && (r.id === sw.id || Math.abs(r.t - sw.t) <= 30 * MIN || Math.abs(r.t - sw.start) <= 30 * MIN);
 
   // every swing in the last `days` days, each with its context and your tags
-  async function scan (days, force) {
+  async function scan (days, force, end) {
+    if (end) return scanRange(end - days * DAY, end, force);
+    return scanRange(Date.now() - days * DAY, Date.now(), force);
+  }
+  async function scanRange (a, b, force) {
     const I = root.CGMHubInsights;
     if (!I) return [];
-    const key = days + '|' + (C.S.url || '') + '|' + (C.S.demo ? 'd' : '');
+    const key = Math.round(a / (10 * MIN)) + '|' + Math.round(b / (10 * MIN)) + '|' + (C.S.url || '') + '|' + (C.S.demo ? 'd' : '');
     const hit = cache.get(key);
     if (hit && !force && Date.now() - hit.at < 10 * MIN) return hit.list;
-    const b = Date.now(), a = b - days * DAY;
     const d = await I.loadData(a - DAY, b); // a day of lead-in so the first swings have a meal before them
     let health = [];
     try { const H = root.CGMHubHealth; if (H && H.load) health = await H.load(a - DAY, b); } catch (e) { /* no health data */ }
     try { if (root.CGMHubChanges) chg = await root.CGMHubChanges.list(); } catch (e) { /* offline */ }
     const env = makeEnv(d.trs, d.series, health);
     const recs = tagRecords(d.trs);
-    const list = detect(env.series).filter((s) => s.start >= a).map((s) => {
+    const list = detect(env.series).filter((s) => s.start >= a && s.start < b).map((s) => {
       const ctx = contextFor(s, env);
       const mine = recs.filter((r) => matches(s, r));
       return Object.assign({}, s, ctx, { tags: Array.from(new Set(mine.map((r) => r.tag))), reviewed: mine.length > 0 });
@@ -435,5 +438,5 @@
   }
 
   C.hooks.view.push((v) => { if (v === 'trends') renderTrends(); });
-  root.CGMHubWhy = Object.assign({}, API, { scan, liveContext, bust, packet, renderTrends, renderEvidence, renderCompare, evidenceLines });
+  root.CGMHubWhy = Object.assign({}, API, { scan, scanRange, makeEnv, tagRecords, isTreat, liveContext, bust, packet, renderTrends, renderEvidence, renderCompare, evidenceLines });
 })(typeof window !== 'undefined' ? window : globalThis);
