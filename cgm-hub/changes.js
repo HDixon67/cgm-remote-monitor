@@ -314,5 +314,5 @@
   C.hooks.view.push((v) => { if (v === 'settings') render(); check(); });
   document.addEventListener('click', (e) => { if (e.target.closest && e.target.closest('#set-save, .exp-btn, .tune-btns button, #basal-save')) setTimeout(check, 800); }, true);
 
-  window.CGMHubChanges = { list, check, KINDS, describe, openForm, checkInAgain, sched };
+  window.CGMHubChanges = { list, check, KINDS, describe, openForm, checkInAgain, sched, snapshot, TYPE, evidencePacket, refresh: () => { cache = null; render(); renderCard(); } };
 })();
