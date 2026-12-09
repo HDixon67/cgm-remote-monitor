@@ -1661,3 +1661,18 @@ div.ix-rank-row { cursor: default; }
 .care-item .grow { flex: 1 1 100%; }
 .care-acts { flex: 1 1 100%; justify-content: flex-start; }
 .care-q .grow { flex: 1; min-width: 0; }
+
+/* care visit: update my settings */
+.vf-set { display: grid; gap: 8px; margin: 6px 0 4px; }
+.vf-set-sec { border: 1px solid var(--line); border-radius: 14px; background: var(--card-2); overflow: hidden; }
+.vf-set-sec.open { border-color: var(--accent); }
+.vf-set-head { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 52px; padding: 10px 12px; background: none; border: 0; color: var(--text); font: inherit; text-align: left; }
+.vf-set-head .grow { display: grid; gap: 2px; min-width: 0; }
+.vf-now { overflow-wrap: anywhere; }
+.vf-set-body { padding: 0 12px 12px; display: grid; gap: 6px; }
+.vf-basal { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.vf-basal .field { margin: 0; }
+.vf-start { align-items: center; margin-top: 4px; }
+.vf-start-day { width: auto; padding: 8px 10px; }
+.vf-applied { margin: 8px 0; padding-left: 18px; }
+.care-pend { color: var(--accent); margin: 4px 0; }

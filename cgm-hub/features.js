@@ -324,12 +324,19 @@
     const brand = (Array.isArray(p.brands) ? p.brands[0] : String(p.brands || '').split(',')[0]) || '';
     return { name: titleCase(p.product_name), brand: titleCase(brand.replace(/^xx:/, '')), code: p.code, n100: N().fromOff(nut), units, unit: def >= 0 ? def : units.findIndex((u) => u.label === '100 g'), qty: 1, branded: true, src: 'Open Food Facts' };
   }
-  async function searchUsda (q) {
+  // USDA answers 400 ("bad request") to some typed phrases: symbols like & / ( ) " +, or very long
+  // queries. Send plain words only, and if it still says 400, retry once with the first 3 words.
+  const usdaWords = (q) => String(q).normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Za-z0-9' -]+/g, ' ').replace(/'/g, '').replace(/\s+/g, ' ').trim().split(' ').filter(Boolean);
+  async function searchUsda (q, retry) {
     const key = (C.S.fdcKey || '').trim() || 'DEMO_KEY';
+    const words = usdaWords(q).slice(0, retry ? 3 : 8);
+    if (!words.length) return [];
     const url = 'https://api.nal.usda.gov/fdc/v1/foods/search?' + new URLSearchParams({
-      api_key: key, query: q, pageSize: '25', dataType: 'Foundation,SR Legacy,Survey (FNDDS),Branded',
+      api_key: key, query: words.join(' '), pageSize: '25', dataType: 'Foundation,SR Legacy,Survey (FNDDS),Branded',
     });
     const res = await fetch(url);
+    if (res.status === 400 && !retry && words.length > 3) return searchUsda(q, true);
+    if (res.status === 400) return []; // USDA couldn't parse it: Open Food Facts results still show
     if (res.status === 429 || res.status === 403) {
       throw new Error(key === 'DEMO_KEY'
         ? 'USDA search is busy (shared key). A free key in Settings → 🍎 Food search fixes that.'

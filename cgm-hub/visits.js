@@ -86,6 +86,11 @@
     const addCh = el('button', 'link small', '＋ Add a change'); addCh.type = 'button'; addCh.addEventListener('click', () => { f.changes.push(''); paintChanges(true); });
     p.appendChild(addCh);
 
+    p.appendChild(el('div', 'slot-name', 'UPDATE MY SETTINGS'));
+    p.appendChild(el('p', 'muted small', 'Type in your new numbers. The calculator switches over on the day they start.'));
+    const sBox = el('div', 'vf-set'); sBox.id = 'vf-set'; p.appendChild(sBox);
+    resetSettings(); paintSettings();
+
     p.appendChild(el('div', 'slot-name', 'THINGS TO WATCH'));
     p.appendChild(el('p', 'muted small', 'These stay pinned on Home with a check-in, until you mark them done.'));
     const wl = el('div', 'vf-list'); wl.id = 'vf-watch'; p.appendChild(wl);
@@ -133,6 +138,148 @@
       if (focusLast && i === f.watch.length - 1) setTimeout(() => inp.focus(), 0);
     });
   }
+  // ---------- settings editor: carb ratios, correction factors, long-acting ----------
+  const KS = {
+    ratio: { label: '🍞 Carb ratios (ICR)', unit: () => 'grams per unit (1:__)', step: '0.5', ph: 'e.g. 10' },
+    isf: { label: '💧 Correction factors (ISF)', unit: () => C.unitLabel() + ' per unit', step: '0.1', ph: C.S.units === 'mmol' ? 'e.g. 2.5' : 'e.g. 45' },
+    basal: { label: '🌙 Long-acting insulin' },
+  };
+  const ST_OPT = [['now', 'Now'], ['tomorrow', 'Tomorrow'], ['date', 'Pick a day']];
+  const st = { open: {}, start: {}, day: {}, rows: {}, basal: {} };
+  const curSched = (k) => (window.CGMHubChanges && window.CGMHubChanges.sched ? window.CGMHubChanges.sched(k) : []);
+  const fmtTime = (t) => (t ? new Date('2000-01-01T' + t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '');
+  const describe = (k, v) => {
+    if (k === 'basal') return !v.u && !v.time ? 'not set' : (v.u ? r1(v.u) + ' u' : '') + (v.time ? (v.u ? ' at ' : 'at ') + fmtTime(v.time) : '');
+    return window.CGMHubChanges ? window.CGMHubChanges.describe(k, v) : JSON.stringify(v);
+  };
+  const r1 = (v) => Math.round(Number(v) * 10) / 10;
+  function resetSettings () {
+    st.open = {}; st.start = { ratio: 'now', isf: 'now', basal: 'tomorrow' }; st.day = {};
+    st.rows = { ratio: curSched('ratio').map((x) => ({ t: x.t, v: String(r1(x.v)) })), isf: curSched('isf').map((x) => ({ t: x.t, v: String(r1(x.v)) })) };
+    for (const k of ['ratio', 'isf']) if (!st.rows[k].length) st.rows[k] = [{ t: '00:00', v: '' }];
+    st.basal = { u: C.S.basalUnits ? String(r1(C.S.basalUnits)) : '', time: C.S.basalTime || '' };
+  }
+  const nowBasal = () => ({ u: Number(C.S.basalUnits) || 0, time: C.S.basalTime || '' });
+  function nowText (k) {
+    if (k === 'basal') { const b = nowBasal(); return b.u || b.time ? describe('basal', b) : 'not set'; }
+    return describe(k, curSched(k));
+  }
+  function paintSettings () {
+    const box = $('vf-set'); if (!box) return;
+    box.textContent = '';
+    for (const k of ['ratio', 'isf', 'basal']) {
+      const sec = el('div', 'vf-set-sec' + (st.open[k] ? ' open' : ''));
+      const head = el('button', 'vf-set-head'); head.type = 'button'; head.setAttribute('aria-expanded', String(!!st.open[k]));
+      const mid = el('span', 'grow'); mid.appendChild(el('b', null, KS[k].label)); mid.appendChild(el('span', 'muted small vf-now', 'Now: ' + nowText(k)));
+      head.append(mid, el('span', 'nl-chev', st.open[k] ? '⌄' : '›'));
+      head.addEventListener('click', () => { st.open[k] = !st.open[k]; paintSettings(); });
+      sec.appendChild(head);
+      if (st.open[k]) sec.appendChild(k === 'basal' ? basalEditor() : schedEditor(k));
+      box.appendChild(sec);
+    }
+  }
+  function schedEditor (k) {
+    const wrap = el('div', 'vf-set-body');
+    wrap.appendChild(el('div', 'muted small', 'One row per time of day, in ' + KS[k].unit() + '. Each one lasts until the next row starts.'));
+    st.rows[k].forEach((row, i) => {
+      const r = el('div', 'sched-row');
+      r.appendChild(el('span', 'from', 'From'));
+      const ti = el('input'); ti.type = 'time'; ti.value = i === 0 ? '00:00' : row.t; ti.disabled = i === 0; ti.setAttribute('aria-label', 'Start time');
+      ti.addEventListener('change', () => { row.t = ti.value; });
+      const vi = el('input'); vi.type = 'number'; vi.step = KS[k].step; vi.inputMode = 'decimal'; vi.min = '0'; vi.value = row.v; vi.placeholder = KS[k].ph; vi.setAttribute('aria-label', (k === 'ratio' ? 'Grams per unit' : 'Drop per unit') + ' from ' + (row.t || 'this time'));
+      vi.addEventListener('input', () => { row.v = vi.value; });
+      const del = el('button', 'del', '✕'); del.type = 'button'; del.disabled = i === 0; del.setAttribute('aria-label', 'Remove this time');
+      del.addEventListener('click', () => { st.rows[k].splice(i, 1); paintSettings(); });
+      r.append(ti, vi, del); wrap.appendChild(r);
+    });
+    const add = el('button', 'link small', '＋ Add a time'); add.type = 'button';
+    add.addEventListener('click', () => {
+      const last = st.rows[k][st.rows[k].length - 1];
+      const h = Math.min(23, Number((last.t || '00:00').slice(0, 2)) + 3);
+      st.rows[k].push({ t: String(h).padStart(2, '0') + ':00', v: '' }); paintSettings();
+      const ins = $('vf-set').querySelectorAll('.vf-set-sec.open .sched-row:last-of-type input[type=number]'); if (ins.length) ins[ins.length - 1].focus();
+    });
+    wrap.appendChild(add);
+    wrap.appendChild(startChips(k));
+    return wrap;
+  }
+  function basalEditor () {
+    const wrap = el('div', 'vf-set-body');
+    const row = el('div', 'vf-basal');
+    const u = field('New dose (units)', 'number', 'vf-basal-u'); const ui = u.querySelector('input'); ui.step = '0.5'; ui.min = '0'; ui.inputMode = 'decimal'; ui.value = st.basal.u; ui.addEventListener('input', () => { st.basal.u = ui.value; });
+    const t = field('New time', 'time', 'vf-basal-t'); const tiI = t.querySelector('input'); tiI.value = st.basal.time; tiI.addEventListener('change', () => { st.basal.time = tiI.value; });
+    row.append(u, t); wrap.appendChild(row);
+    wrap.appendChild(startChips('basal'));
+    return wrap;
+  }
+  function startChips (k) {
+    const box = el('div', 'chips vf-start'); box.appendChild(el('span', 'muted small', 'Starts:'));
+    for (const [v, t] of ST_OPT) {
+      const c = el('button', 'chip' + (st.start[k] === v ? ' on' : ''), t); c.type = 'button'; c.setAttribute('aria-pressed', String(st.start[k] === v));
+      c.addEventListener('click', () => { st.start[k] = v; paintSettings(); });
+      box.appendChild(c);
+    }
+    if (st.start[k] === 'date') {
+      const d = el('input'); d.type = 'date'; d.className = 'vf-start-day'; d.min = dayInput(Date.now()); d.value = st.day[k] || dayInput(Date.now() + DAY); st.day[k] = d.value;
+      d.setAttribute('aria-label', 'Day it starts'); d.addEventListener('change', () => { st.day[k] = d.value; });
+      box.appendChild(d);
+    }
+    return box;
+  }
+  const startDay = (k) => (st.start[k] === 'tomorrow' ? dayInput(Date.now() + DAY) : st.start[k] === 'date' ? (st.day[k] || dayInput(Date.now() + DAY)) : dayInput(Date.now()));
+  // what changed, checked: { list of {kind, val, from, start} } or an error message
+  function collectSettings () {
+    const out = [];
+    for (const k of ['ratio', 'isf']) {
+      if (!st.open[k]) continue;
+      const rows = st.rows[k].map((r, i) => ({ t: i === 0 ? '00:00' : r.t, v: Number(String(r.v).replace(',', '.')), raw: String(r.v).trim() })).filter((r) => r.raw !== '');
+      if (!rows.length) continue;
+      if (rows.some((r) => !(r.v > 0) || !r.t)) return KS[k].label + ': every row needs a time and a number above 0.';
+      rows.sort((a, b) => a.t.localeCompare(b.t));
+      if (rows.some((r, i) => i && r.t === rows[i - 1].t)) return KS[k].label + ': two rows start at the same time.';
+      if (rows[0].t !== '00:00') return KS[k].label + ': the first row has to start at midnight.';
+      const val = rows.map((r) => ({ t: r.t, v: r.v })).filter((x, i, a) => i === 0 || x.v !== a[i - 1].v);
+      const before = curSched(k);
+      if (JSON.stringify(before.map((x) => [x.t, Number(x.v)])) === JSON.stringify(val.map((x) => [x.t, x.v]))) continue;
+      out.push({ kind: k, val, from: before, start: startDay(k) });
+    }
+    if (st.open.basal) {
+      const raw = String(st.basal.u).trim().replace(',', '.'); const u = raw === '' ? null : Number(raw);
+      if (u != null && !(u > 0)) return 'Long-acting: the dose should be a number above 0.';
+      const b = nowBasal();
+      const val = { u: u != null ? u : b.u, time: st.basal.time || b.time };
+      if (val.u !== b.u || val.time !== b.time) out.push({ kind: 'basal', val, from: b, start: startDay('basal') });
+    }
+    return out;
+  }
+  const changeLine = (x) => {
+    const name = { ratio: 'Carb ratio', isf: 'Correction factor', basal: 'Long-acting' }[x.kind];
+    const when = x.start === dayInput(Date.now()) ? '' : ' (from ' + fmtDay(new Date(x.start + 'T12:00')) + ')';
+    return name + ': ' + (x.kind === 'basal' ? describe('basal', x.from) + ' → ' + describe('basal', x.val) : describe(x.kind, x.val)) + when;
+  };
+  // put a change into the calculator / daily insulin; Settings history logs it (noted as from the visit)
+  function applyOne (x) {
+    if (x.kind === 'basal') { if (x.val.u) C.S.basalUnits = x.val.u; if (x.val.time) C.S.basalTime = x.val.time; else delete C.S.basalTime; }
+    else C.S.sched = Object.assign({}, C.S.sched || {}, { [x.kind]: x.val });
+  }
+  const pending = () => (Array.isArray(C.S.pendingSet) ? C.S.pendingSet : []);
+  function afterApply () {
+    C.S.changeNote = 'Care team visit'; C.saveSettings();
+    if (window.CGMHubChanges) window.CGMHubChanges.check();
+    renderHome();
+  }
+  // changes that start on a later day switch over once that day comes
+  function applyDue () {
+    const today = dayInput(Date.now());
+    const due = pending().filter((x) => x.start <= today);
+    if (!due.length) return;
+    due.forEach(applyOne);
+    C.S.pendingSet = pending().filter((x) => x.start > today);
+    afterApply();
+    toast('⚙️ New settings from your care team start today');
+  }
+  function pendingBasal () { return pending().find((x) => x.kind === 'basal') || null; }
+
   async function submit () {
     const day = $('vf-when').value;
     const t = day ? new Date(day + 'T12:00') : new Date();
@@ -141,18 +288,31 @@
     const changes = f.changes.map((s) => s.trim()).filter((s) => s && !/:\s*$/.test(s));
     const watch = f.watch.filter((w) => w.text.trim()).map((w) => ({ id: w.id, text: w.text.trim(), checkDays: w.checkDays, status: 'watching', pin: true, log: [] }));
     const qs = $('vf-qs').value.split('\n').map((s) => s.trim()).filter(Boolean);
+    const sets = collectSettings();
+    if (typeof sets === 'string') { C.showMsg('vf-msg', sets, 'warn'); return; }
+    sets.forEach((x) => changes.push(changeLine(x)));
     if (!summary && !changes.length && !watch.length && !a1c && !f.who.length) { C.showMsg('vf-msg', 'Add at least a note, a change or something to watch.', 'warn'); return; }
     const who = f.who.length ? f.who.join(', ') : 'Care team';
     const doc = { eventType: TYPE, created_at: t.toISOString(), enteredBy: 'CGM Hub', who: f.who, a1c, summary, changes, watch, nextVisit: $('vf-next').value || '',
+      settings: sets.map((x) => ({ kind: x.kind, from: x.from, to: x.val, start: x.start })),
       notes: '🩺 ' + who + ' visit' + (a1c ? ' · A1c ' + a1c + '%' : '') + (changes.length ? ' · changed: ' + changes.join('; ') : '') + (summary ? ' · ' + summary : '') };
     $('vf-save').disabled = true;
     try {
       await C.apiPostTreatment(doc);
       if (qs.length) setQuestions(questions().concat(qs.map((text) => ({ id: uid(), text, done: false }))));
       cache = null;
-      const settingish = changes.some((s) => /carb ratio|icr|correction|isf|sensitiv|long-acting|basal|target/i.test(s));
+      const today = dayInput(Date.now());
+      const nowSets = sets.filter((x) => x.start <= today), later = sets.filter((x) => x.start > today);
+      if (later.length) C.S.pendingSet = pending().filter((p) => !later.some((x) => x.kind === p.kind)).concat(later);
+      if (nowSets.length) { C.S.pendingSet = pending().filter((p) => !nowSets.some((x) => x.kind === p.kind)); nowSets.forEach(applyOne); afterApply(); } else if (later.length) C.saveSettings();
+      const settingish = !sets.length && changes.some((s) => /carb ratio|icr|correction|isf|sensitiv|long-acting|basal|target/i.test(s));
       const p = $('visit-panel'); p.textContent = '';
       p.appendChild(el('div', 'vf-done', '✅ Visit saved' + (watch.length ? '. ' + watch.length + ' thing' + (watch.length === 1 ? '' : 's') + ' to watch are pinned on Home.' : '.')));
+      if (sets.length) {
+        const ul = el('ul', 'small vf-applied');
+        sets.forEach((x) => ul.appendChild(el('li', null, (x.start <= today ? '✅ Using now: ' : '⏭️ Starts ' + fmtDay(new Date(x.start + 'T12:00')) + ': ') + changeLine(x).replace(/ \(from .*\)$/, ''))));
+        p.appendChild(ul);
+      }
       if (settingish) {
         p.appendChild(el('p', 'small', 'You changed a setting. Log it as a setting change too, so the calculator uses the new number and Insights can show before vs after.'));
         const go = el('button', 'btn primary', '⚙️ Log the setting change'); go.type = 'button';
@@ -175,7 +335,8 @@
     const items = openItems(visits).filter((x) => x.w.pin !== false);
     const next = nextVisitOf(visits);
     const qn = questions().filter((q) => !q.done).length;
-    card.hidden = !items.length && !next && !qn;
+    const pend = pending();
+    card.hidden = !items.length && !next && !qn && !pend.length;
     if (card.hidden) return;
     card.textContent = '';
     const head = el('button', 'care-head'); head.type = 'button';
@@ -187,6 +348,7 @@
     if (next) { const d = Math.round((next - new Date().setHours(12, 0, 0, 0)) / DAY); meta.push('📅 Next visit ' + fmtDay(next) + (d === 0 ? ' (today)' : d === 1 ? ' (tomorrow)' : ' (in ' + d + ' days)')); }
     if (qn) meta.push('❓ ' + qn + ' question' + (qn === 1 ? '' : 's') + ' to ask');
     if (meta.length) card.appendChild(el('div', 'muted small care-meta', meta.join(' · ')));
+    for (const x of pend) card.appendChild(el('div', 'small care-pend', '⏭️ ' + startWord(x.start) + ': ' + changeLine(x).replace(/ \(from .*\)$/, '')));
     for (const x of items.slice(0, 4)) card.appendChild(itemRow(x, true));
     if (items.length > 4) card.appendChild(el('div', 'muted small', '+ ' + (items.length - 4) + ' more in Care team'));
   }
@@ -219,6 +381,7 @@
     row.appendChild(acts);
     return row;
   }
+  const startWord = (day) => { const d = Math.round((new Date(day + 'T12:00') - new Date().setHours(12, 0, 0, 0)) / DAY); return d <= 0 ? 'Today' : d === 1 ? 'Tomorrow' : fmtDay(new Date(day + 'T12:00')); };
   async function update (v, msg) {
     try { await saveVisit(v); toast(msg); } catch (e) { toast('⚠️ ' + e.message); }
     renderHome(); if (careOpen) fillCare(careOpen);
@@ -240,6 +403,20 @@
     c.appendChild(logBtn);
     const next = nextVisitOf(visits);
     if (next) c.appendChild(el('p', 'small', '📅 Next visit: ' + fmtDay(next)));
+
+    if (pending().length) {
+      c.appendChild(el('div', 'hs-sub', '⏭️ Settings coming up'));
+      for (const x of pending()) {
+        const r = el('div', 'care-item');
+        const mid = el('div', 'grow'); mid.appendChild(el('div', 'care-t', changeLine(x).replace(/ \(from .*\)$/, ''))); mid.appendChild(el('div', 'muted small', 'Switches over ' + startWord(x.start).toLowerCase() + ' · ' + (x.kind === 'basal' ? 'until then: ' + describe('basal', nowBasal()) : 'until then: ' + describe(x.kind, curSched(x.kind)))));
+        const acts = el('div', 'care-acts');
+        const now = el('button', 'btn slim', 'Start now'); now.type = 'button';
+        now.addEventListener('click', () => { C.S.pendingSet = pending().filter((y) => y !== x); applyOne(x); afterApply(); toast('✅ Using the new ' + (x.kind === 'basal' ? 'long-acting dose' : 'settings') + ' now'); fillCare(c); });
+        const cancel = el('button', 'btn slim', 'Cancel'); cancel.type = 'button';
+        cancel.addEventListener('click', () => { if (!window.confirm('Cancel this upcoming change?')) return; C.S.pendingSet = pending().filter((y) => y !== x); C.saveSettings(); renderHome(); fillCare(c); });
+        acts.append(now, cancel); r.append(mid, acts); c.appendChild(r);
+      }
+    }
 
     c.appendChild(el('div', 'hs-sub', '👀 Watching'));
     const open = openItems(visits);
@@ -294,6 +471,8 @@
     }
   }
 
-  C.hooks.render.push(() => { if (!$('view-home').hidden) renderHome(); });
-  window.CGMHubVisits = { list, openForm, openCare, renderHome, questions };
+  let applying = false;
+  C.hooks.render.push(() => { if (!applying) { applying = true; try { applyDue(); } finally { applying = false; } } if (!$('view-home').hidden) renderHome(); });
+  setTimeout(applyDue, 0);
+  window.CGMHubVisits = { list, openForm, openCare, renderHome, questions, pendingBasal, fmtTime };
 })();
