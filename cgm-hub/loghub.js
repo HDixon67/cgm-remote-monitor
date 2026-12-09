@@ -363,7 +363,10 @@
     row.appendChild(el('span', 'med-ic basal', '💉'));
     const mid = el('div', 'grow');
     mid.appendChild(el('div', 'title', (C.S.basalName || 'Long-acting insulin') + ' (' + r1(done ? done.insulin : u) + 'u)'));
-    mid.appendChild(el('div', 'muted small', done ? '✓ Taken ' + C.clockTime(done.t) + ' · edit it in Today’s log' : 'Daily basal · logs your usual dose'));
+    const V = window.CGMHubVisits, pb = V && V.pendingBasal();
+    const usual = C.S.basalTime && V ? ' · usually ' + V.fmtTime(C.S.basalTime) : '';
+    mid.appendChild(el('div', 'muted small', done ? '✓ Taken ' + C.clockTime(done.t) + ' · edit it in Today’s log' : 'Daily basal' + usual + ' · logs your usual dose'));
+    if (pb) mid.appendChild(el('div', 'small care-pend', '⏭️ From ' + new Date(pb.start + 'T12:00').toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' }) + ': ' + (pb.val.u ? r1(pb.val.u) + 'u' : '') + (pb.val.time ? ' at ' + V.fmtTime(pb.val.time) : '')));
     row.appendChild(mid);
     if (!done) {
       const b = el('button', 'btn primary slim', 'Log ' + r1(u) + 'u'); b.type = 'button';
