@@ -371,5 +371,92 @@
   }
   C.hooks.render.push(() => { if (!$('view-log').hidden) { renderStatus(); if (!document.querySelector('[data-logpanel="meds"]').hidden) renderMeds(); } });
 
+  // =====================================================================
+  // "Did you take it?" check on Home: yesterday's scheduled doses with no log
+  // =====================================================================
+  const MISS_KEY = 'cgmhub.medcheck.v1';
+  const missStore = () => { try { return JSON.parse(localStorage.getItem(MISS_KEY)) || {}; } catch (e) { return {}; } };
+  const missSave = (o) => { try { localStorage.setItem(MISS_KEY, JSON.stringify(o)); } catch (e) {} };
+  let missState = null; // { day, y0, items: [{ m, time }] }
+  let missLoading = false;
+  async function loadMissCheck () {
+    const y0 = startOfDay() - DAY, day = new Date(y0).toDateString();
+    if (missState && missState.day === day) return;
+    if (missLoading) return;
+    const list = meds().filter((m) => m.times.length);
+    if (!list.length) { missState = { day, y0, items: [] }; return; }
+    missLoading = true;
+    try {
+      const since = new Date(y0 - 7 * DAY).toISOString(), until = new Date(startOfDay()).toISOString();
+      const raw = await C.apiGet('/api/v1/treatments.json', { 'find[eventType]': 'Medication', 'find[created_at][$gte]': since, 'find[created_at][$lt]': until, count: '1000' });
+      const trs = C.normTreatments(raw);
+      const answered = missStore()[day] || {};
+      const items = [];
+      for (const m of list) {
+        if (answered[m.name]) continue;
+        const mine = trs.filter((t) => sameMed(t, m.name));
+        if (!mine.length) continue; // not tracking this one in the app yet: don't nag
+        const yLogs = mine.filter((t) => t.t >= y0).length;
+        m.times.slice(yLogs).forEach((time) => items.push({ m, time }));
+      }
+      missState = { day, y0, items };
+    } catch (e) { missState = null; } finally { missLoading = false; }
+    renderMissCheck();
+  }
+  function answerMiss (names, how) {
+    const st = missStore(), day = missState.day;
+    for (const k of Object.keys(st)) if (Date.now() - Date.parse(k) > 30 * DAY) delete st[k];
+    st[day] = st[day] || {};
+    for (const n of names) st[day][n] = how;
+    missSave(st);
+  }
+  async function resolveMiss (items, how) {
+    const y0 = missState.y0;
+    const at = (time) => { const [h, mm] = time.split(':').map(Number); return new Date(y0 + (h * 60 + mm) * MIN).toISOString(); };
+    answerMiss([...new Set(items.map((x) => x.m.name))], how);
+    missState.items = missState.items.filter((x) => !items.includes(x));
+    renderMissCheck();
+    try {
+      for (const { m, time } of items) {
+        await C.apiPostTreatment(how === 'took'
+          ? { eventType: 'Medication', created_at: at(time), enteredBy: 'CGM Hub', notes: [m.name, m.dose].filter(Boolean).join(' '), medName: m.name, medDose: m.dose || '', medType: m.type || 'medication', medAmount: m.amount || '', medForm: m.form || '', backfilled: true }
+          : { eventType: 'Note', created_at: at(time), enteredBy: 'CGM Hub', notes: 'Missed: ' + [m.name, m.dose].filter(Boolean).join(' '), medMissed: m.name });
+      }
+      if (window.CGMHubHomeSheets && window.CGMHubHomeSheets.toast) window.CGMHubHomeSheets.toast(how === 'took' ? '✓ Logged for yesterday' : 'Noted as missed');
+    } catch (e) { if (window.CGMHubHomeSheets && window.CGMHubHomeSheets.toast) window.CGMHubHomeSheets.toast('Couldn’t save: ' + e.message); }
+  }
+  function renderMissCheck () {
+    const box = $('med-miss');
+    if (!box) return;
+    const items = missState ? missState.items : [];
+    box.hidden = !items.length;
+    box.textContent = '';
+    if (!items.length) return;
+    const names = [...new Set(items.map((x) => x.m.name))];
+    const head = el('div', 'mm-head');
+    head.appendChild(el('span', 'mm-ic', '💊'));
+    const txt = el('div', 'grow');
+    txt.appendChild(el('b', null, 'Yesterday: did you take ' + (names.length > 1 ? 'these' : names[0]) + '?'));
+    txt.appendChild(el('div', 'muted small', 'Nothing was logged. Your answer keeps Patterns honest.'));
+    head.appendChild(txt);
+    box.appendChild(head);
+    const btn = (label, cls, fn) => { const b = el('button', cls, label); b.type = 'button'; b.addEventListener('click', fn); return b; };
+    if (names.length > 1) {
+      for (const n of names) {
+        const mine = items.filter((x) => x.m.name === n);
+        const row = el('div', 'mm-row');
+        row.appendChild(el('span', 'grow', n + (mine.length > 1 ? ' ×' + mine.length : '')));
+        row.appendChild(btn('✓ Took', 'mm-b ok', () => resolveMiss(mine, 'took')));
+        row.appendChild(btn('✗ Missed', 'mm-b no', () => resolveMiss(mine, 'missed')));
+        box.appendChild(row);
+      }
+    }
+    const all = el('div', 'mm-all');
+    all.appendChild(btn(names.length > 1 ? '✓ Took them all' : '✓ Took it', 'mm-b ok big', () => resolveMiss(items.slice(), 'took')));
+    all.appendChild(btn(names.length > 1 ? '✗ Missed them all' : '✗ Missed it', 'mm-b no big', () => resolveMiss(items.slice(), 'missed')));
+    box.appendChild(all);
+  }
+  C.hooks.render.push(() => { if (!$('view-home').hidden) { if (missState && missState.day === new Date(startOfDay() - DAY).toDateString()) renderMissCheck(); else loadMissCheck(); } });
+
   window.CGMHubLogHub = { openSheet, closeSheet, meds, openMood: (n) => { C.go('log'); openSheet('mood'); resetMood(n); } };
 })();

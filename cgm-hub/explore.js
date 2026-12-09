@@ -78,15 +78,19 @@
       for (const h of HOURS) at[h] = t.t + h * HOUR <= end + 5 * MIN ? near(series, t.t + h * HOUR) : null;
       const w = pts(series, t.t, end);
       if (w.length < 6) continue;
-      const lowIn = w.some((p) => p.mg < L);
-      const peak = Math.max(...w.map((p) => p.mg)), nadir = Math.min(...w.map((p) => p.mg));
+      // a low treat that cuts the window means the meal went (or was about to go) low:
+      // look a little past the treat so the low that triggered it still counts
+      const cutTreat = !!(next && next.t < t.t + 4 * HOUR && ((next.raw && next.raw.lowTreat) || (next.carbs > 0 && !(next.insulin > 0) && TREAT.test(next.notes || ''))));
+      const wLow = cutTreat ? pts(series, t.t, end + 15 * MIN) : w;
+      const lowIn = cutTreat || wLow.some((p) => p.mg < L);
+      const peak = Math.max(...w.map((p) => p.mg)), nadir = Math.min(...wLow.map((p) => p.mg));
       const startState = pre < L ? 'low' : pre > H ? 'high' : 'in';
       const kind = type === 'corr' ? 'corr' : type === 'treat' ? 'treat' : !units ? 'food' : startState === 'high' ? 'mealcorr' : 'meal';
       const hr = new Date(t.t).getHours();
       const tod = hr < 6 ? 'night' : hr < 11 ? 'morning' : hr < 17 ? 'afternoon' : hr < 22 ? 'evening' : 'late';
       out.push({ kind, tod, highIn: peak > H, t: t.t, type, slot: slotOf(t), name: t.notes || (type === 'corr' ? 'Correction' : 'Food'), carbs: t.carbs || 0, units, pre, at, end, lowIn, peak, nadir,
         startState, isf: isfAt(t.t), isfSet: settingAt('isf', t.t), icrSet: settingAt('ratio', t.t), cutBy: next && next.t < t.t + 4 * HOUR ? (next.notes || (next.carbs ? Math.round(next.carbs) + ' g' : next.insulin + ' u')) : '',
-        cutTreat: !!(next && next.t < t.t + 4 * HOUR && ((next.raw && next.raw.lowTreat) || (next.carbs > 0 && !(next.insulin > 0) && TREAT.test(next.notes || '')))),
+        cutTreat,
         stacked: all.some((x) => x !== t && x !== ownBolus && x.insulin > 0 && !C.isBasal(x) && x.t < t.t - 15 * MIN && t.t - x.t < 4 * HOUR) });
     }
     return out;
