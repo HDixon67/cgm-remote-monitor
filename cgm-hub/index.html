@@ -548,9 +548,11 @@
           <button class="nav-btn" id="hist-next" type="button" aria-label="Later">›</button>
           <button class="ix-cmp-btn" id="ix-cmp-btn" type="button" aria-pressed="false">⇄ Compare</button>
         </div>
+        <button class="ix-cmp-mini" id="ix-cmp-mini" type="button" hidden aria-expanded="false"><span class="ix-abl a">A</span><span class="vs">vs</span><span class="ix-abl b">B</span><span class="grow" id="ix-cmp-mini-t"></span><span class="edit">Change ▾</span></button>
         <div class="ix-cmp" id="ix-cmp" hidden>
           <div class="ix-cmp-row"><span class="ix-abl a">A</span><span class="small"><b>Focus:</b> <span id="ix-cmp-a"></span></span></div>
           <div class="ix-cmp-row"><span class="ix-abl b">B</span><div class="ix-cmp-chips" id="ix-cmp-b" role="group" aria-label="Compare with"></div></div>
+          <button class="link small ix-cmp-done" id="ix-cmp-done" type="button">Hide ▴</button>
         </div>
         <div class="ix-tabs" role="tablist" aria-label="Insights sections">
           <button type="button" role="tab" data-ixtab="stats">Stats</button><button type="button" role="tab" data-ixtab="patterns">Patterns</button><button type="button" role="tab" data-ixtab="explore">Explore</button>
