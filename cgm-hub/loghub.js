@@ -54,8 +54,13 @@
   $('sheet-close').addEventListener('click', closeSheet);
   $('log-sheet').addEventListener('click', (e) => { if (e.target === $('log-sheet')) closeSheet(); });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('log-sheet').hidden) closeSheet(); });
-  // calculator → "Log this dose + carbs" lands in the Food sheet
-  $('calc-log').addEventListener('click', () => setTimeout(() => openSheet('food'), 0));
+  // calculator → with carbs: the Food sheet · no carbs: Rapid insulin (a correction) · the glucose you typed comes along
+  $('calc-log').addEventListener('click', () => setTimeout(() => {
+    const b = $('calc-log').dataset;
+    const carbs = Number(b.carbs) || 0;
+    openSheet(carbs ? 'food' : 'rapid');
+    if (window.CGMHubDose) window.CGMHubDose.setBg(carbs ? 'food' : 'rapid', b.bg);
+  }, 0));
   C.hooks.view.push((v) => { if (v !== 'log' && !$('log-sheet').hidden) closeSheet(); if (v === 'log') renderStatus(); });
 
   async function post (t, msgId, okText) {

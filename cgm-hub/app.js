@@ -873,6 +873,9 @@
       $('calc-bg').value = fresh ? fmtBG(cur.mg) : '';
       $('calc-bg-src').textContent = fresh ? 'From your CGM, ' + (Date.now() - cur.t < MIN ? 'just now' : durText(Date.now() - cur.t) + ' ago') + '. You can change it.'
         : 'No fresh CGM reading. Type your glucose in.';
+    } else {
+      const src = $('calc-bg-src'); src.textContent = '✏️ Using the glucose you typed' + (fresh ? ' (CGM says ' + fmtBG(cur.mg) + '). ' : '. ');
+      if (fresh) { const back = el('button', 'link small', '↺ Use CGM'); back.type = 'button'; back.addEventListener('click', () => { calcBgTouched = false; renderCalc(); }); src.appendChild(back); }
     }
     if (missing.length) {
       blocked.hidden = false;
@@ -897,7 +900,9 @@
       if (s.why) li.appendChild(el('span', 'why', s.why));
       ol.appendChild(li);
     }
-    $('calc-log').disabled = false;
+    $('calc-log').disabled = isLow && !carbs;
+    $('calc-log').textContent = carbs ? 'Log this dose + ' + carbs + ' g carbs' : 'Log as a correction (' + (isLow ? 0 : res.shown) + ' u)';
+    $('calc-log').dataset.bg = bgStr;
     $('calc-log').dataset.insulin = isLow ? 0 : res.shown;
     $('calc-log').dataset.carbs = carbs;
   }

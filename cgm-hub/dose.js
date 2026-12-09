@@ -213,5 +213,6 @@
   }
   C.hooks.render.push(() => { if ($('food-imported') && !$('food-imported').closest('[data-logpanel]').hidden) renderImported(); });
 
-  window.CGMHubDose = { update, check, reset, mealNeedingInsulin, renderImported };
+  function setBg (k, bg) { if (!st[k] || bg == null || bg === '' || isNaN(Number(bg))) return; st[k].bg = Number(bg); update(k); }
+  window.CGMHubDose = { update, check, reset, setBg, mealNeedingInsulin, renderImported };
 })();

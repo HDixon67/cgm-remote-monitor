@@ -118,7 +118,7 @@
     <section class="view" id="view-calc" data-view="calc" hidden>
       <div class="card">
         <h2>Bolus calculator</h2>
-        <p class="muted small">Uses the same steps as Diabetes:M. It only suggests a dose. You decide.</p>
+        <p class="muted small">Uses the same steps as Diabetes:M. It only suggests a dose. You decide. Change the glucose if your CGM is off, and leave carbs at 0 for a correction only. Nothing is saved until you tap the button.</p>
         <div class="notice warn" id="calc-blocked" hidden></div>
 
         <label class="field">
@@ -144,6 +144,7 @@
         </details>
 
         <button class="btn primary" id="calc-log">Log this dose + carbs</button>
+        <p class="muted small">Just checking? You don’t need to log anything.</p>
       </div>
     </section>
 
@@ -151,6 +152,7 @@
     <section class="view" id="view-log" data-view="log" hidden>
       <div class="log-top"><span></span><h1 class="page-title">New Log</h1><button class="icon-btn log-gear" type="button" data-goto="settings" aria-label="Settings">⚙️</button></div>
       <div class="log-hub">
+        <button class="hub-tile wide t-calc" data-goto="calc" type="button"><span class="hub-ic">🧮</span><span class="hub-txt"><b>Bolus calculator</b><small>Check a dose: edit your glucose, carbs optional</small></span></button>
         <button class="hub-tile t-food" data-sheet="food" type="button"><span class="hub-ic">🍽️</span><span class="hub-txt"><b>Food</b><small id="st-food">Add ›</small></span></button>
         <button class="hub-tile t-low" data-sheet="lowtreat" type="button"><span class="hub-ic">🥴</span><span class="hub-txt"><b>Low</b><small id="st-treat">Treat a low</small></span></button>
         <button class="hub-tile t-meds" data-sheet="meds" type="button"><span class="hub-ic">💊</span><span class="hub-txt"><b>Meds</b><small id="st-meds">Set up your meds</small></span></button>
