@@ -21,6 +21,7 @@
   const median = (a) => { if (!a.length) return null; const s = a.slice().sort((x, y) => x - y); const m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
   const pct = (sorted, p) => { if (!sorted.length) return null; const i = (sorted.length - 1) * p; const a = Math.floor(i), b = Math.ceil(i); return sorted[a] + (sorted[b] - sorted[a]) * (i - a); };
   const hourOf = (t) => { const d = new Date(t); return d.getHours() + d.getMinutes() / 60; };
+  const startOfDayOf = (t) => { if (!isFinite(t)) return t; const d = new Date(t); d.setHours(0, 0, 0, 0); return d.getTime(); };
   const dayKey = (t) => { const d = new Date(t); return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); };
   const atHour = (t, h) => { const d = new Date(t); d.setHours(Math.floor(h), Math.round((h % 1) * 60), 0, 0); return d.getTime(); };
   const minsText = (m) => (m < 60 ? Math.round(m) + ' min' : (m / 60).toFixed(1).replace(/\.0$/, '') + ' h');
@@ -404,23 +405,45 @@
     }
 
     // --- 11. Meds & supplements (correlation only)
+    // Daily (scheduled) meds: a day with no log almost always means "forgot to log", not "didn't take",
+    // so only days you confirmed as missed count as "without". As-needed meds: compare from the first
+    // logged dose on (days before you started tracking aren't "without"). Meds with the same days share one card.
     const medDays = {};
     for (const t of trs) if (t.kind === 'med' && t.medName) (medDays[t.medName] = medDays[t.medName] || new Set()).add(dayKey(t.t));
+    const missDays = {};
+    for (const t of trs) if (t.raw && t.raw.medMissed) (missDays[t.raw.medMissed] = missDays[t.raw.medMissed] || new Set()).add(dayKey(t.t));
+    const sched = new Set((window.CGMHubLogHub ? window.CGMHubLogHub.meds() : (C.S.meds || [])).filter((m) => m.times && m.times.length).map((m) => m.name.toLowerCase()));
+    const firstLog = {};
+    for (const t of trs) if (t.kind === 'med' && t.medName) firstLog[t.medName] = Math.min(firstLog[t.medName] || Infinity, t.t);
     const dayMeans = {};
-    for (const p of series) { const k = dayKey(p.t); (dayMeans[k] = dayMeans[k] || [0, 0]); dayMeans[k][0] += p.mg; dayMeans[k][1]++; }
-    for (const [name, days] of Object.entries(medDays)) {
+    for (const p of series) { const k = dayKey(p.t); (dayMeans[k] = dayMeans[k] || [0, 0, p.t]); dayMeans[k][0] += p.mg; dayMeans[k][1]++; }
+    const medCards = {};
+    for (const name of new Set([...Object.keys(medDays), ...Object.keys(missDays)])) {
+      const daily = sched.has(name.toLowerCase());
+      const taken = medDays[name] || new Set(), missed = missDays[name] || new Set();
       const on = [], off = [];
-      for (const [k, [s, c]] of Object.entries(dayMeans)) { if (c < 100) continue; (days.has(k) ? on : off).push(s / c); }
-      if (on.length < 3 || off.length < 3) continue;
-      const diff = on.reduce((a, b) => a + b, 0) / on.length - off.reduce((a, b) => a + b, 0) / off.length;
-      if (Math.abs(diff) >= 14) {
-        add('meds', {
-          sev: 1, icon: '💊', title: `${name}: ${diff < 0 ? 'lower' : 'higher'} days`,
-          what: `On days you logged ${name}, your average was ${mmolDiff(diff)} ${diff < 0 ? 'lower' : 'higher'} (${on.length} days with, ${off.length} without).`,
-          causes: ['This might be the med, or something else that tends to happen on those days', 'Patterns need a few weeks of logging to be trustworthy'],
-          tries: ['Keep logging it every day you take it', 'Mention it to your care team or pharmacist if it seems strong'],
-        });
+      for (const [k, [s, c, t0]] of Object.entries(dayMeans)) {
+        if (c < 100) continue;
+        if (daily) (missed.has(k) ? off : on).push(s / c);
+        else { if (t0 < startOfDayOf(firstLog[name] || Infinity)) continue; (taken.has(k) ? on : off).push(s / c); }
       }
+      if (on.length < 3 || off.length < 3) continue;
+      const diff = on.reduce((x, y) => x + y, 0) / on.length - off.reduce((x, y) => x + y, 0) / off.length;
+      if (Math.abs(diff) < 14) continue;
+      const sig = (daily ? 'd' : 'p') + Math.round(diff) + ':' + on.length + ':' + off.length;
+      (medCards[sig] = medCards[sig] || { names: [], diff, on: on.length, off: off.length, daily }).names.push(name);
+    }
+    for (const g of Object.values(medCards)) {
+      const names = g.names.length > 1 ? g.names.slice(0, -1).join(', ') + ' & ' + g.names[g.names.length - 1] : g.names[0];
+      const dir = g.diff < 0 ? 'lower' : 'higher';
+      add('meds', {
+        sev: 1, icon: '💊', title: g.daily ? `Missed ${names}: ${g.diff < 0 ? 'higher' : 'lower'} days` : `${names}: ${dir} days`,
+        what: g.daily
+          ? `On days you missed ${names}, your average was ${mmolDiff(g.diff)} ${g.diff < 0 ? 'higher' : 'lower'} than days you took ${g.names.length > 1 ? 'them' : 'it'} (${g.off} missed, ${g.on} taken).`
+          : `On days you logged ${names}, your average was ${mmolDiff(g.diff)} ${dir} (${g.on} days with, ${g.off} without, counting from your first logged dose).`,
+        causes: [g.names.length > 1 ? 'These are logged on the same days, so their effects can’t be told apart' : 'This might be the med, or something else that tends to happen on those days', 'Patterns need a few weeks of logging to be trustworthy'],
+        tries: [g.daily ? 'Answer the “did you take it?” check on Home so missed days are counted' : 'Keep logging it every day you take it', 'Mention it to your care team or pharmacist if it seems strong'],
+      });
     }
 
     // --- 12. Progress (last 7 days vs the 7 before)
