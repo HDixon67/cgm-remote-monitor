@@ -1560,3 +1560,74 @@ div.ix-rank-row { cursor: default; }
 .card.chg-check.pinned { border-width: 2px; }
 .chg-later { margin-top: 8px; }
 .chg-acts { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; flex: none; }
+
+/* ===== ＋ New Log hub + logging sheets (dark-teal design system) ===== */
+:root { --nl-food: #e0608f; --nl-corr: #3a8ee6; --nl-low: #ef6a4e; --nl-basal: #9b7be8; --nl-surface: #141819; }
+@media (prefers-color-scheme: light) { :root:not([data-theme="dark"]) { --nl-food: #c2416f; --nl-corr: #1f6fc4; --nl-low: #c8482c; --nl-basal: #7454c9; --nl-surface: #f7fafa; } }
+:root[data-theme="light"] { --nl-food: #c2416f; --nl-corr: #1f6fc4; --nl-low: #c8482c; --nl-basal: #7454c9; --nl-surface: #f7fafa; }
+#view-log { color: var(--ix-on); }
+#view-log .muted { color: var(--ix-muted); }
+.nl-top { display: flex; align-items: center; gap: 10px; margin: 2px 0 14px; }
+.nl-top .page-title { flex: 1; margin: 0; font-size: 1.5rem; }
+.nl-x, .nl-gear { flex: none; width: 40px; height: 40px; border-radius: 12px; border: 0; background: none; color: var(--ix-on); font-size: 1.25rem; cursor: pointer; }
+.nl-live { flex: none; display: flex; flex-direction: column; align-items: center; padding: 4px 14px; border-radius: 999px; background: var(--ix-card); border: 1px solid var(--ix-line); line-height: 1.15; }
+.nl-live b { font-size: 1rem; } .nl-live b.bg-in { color: var(--ix-good); } .nl-live b.bg-low { color: var(--ix-bad); } .nl-live b.bg-high { color: var(--ix-warm); }
+.nl-live small { font-size: .7rem; color: var(--ix-muted); white-space: nowrap; }
+.log-hub.nl-hub { display: flex; flex-direction: column; gap: 12px; margin-bottom: 16px; }
+.nl-hero { --acc: var(--nl-food); display: flex; align-items: center; gap: 14px; width: 100%; padding: 16px; border-radius: 20px; border: 1.5px solid var(--acc);
+  background: var(--nl-surface); color: var(--ix-on); font: inherit; text-align: left; cursor: pointer; }
+.nl-hero.h-corr { --acc: var(--nl-corr); } .nl-hero.h-low { --acc: var(--nl-low); }
+.nl-badge { flex: none; width: 54px; height: 54px; border-radius: 50%; display: grid; place-items: center; font-size: 1.6rem; background: color-mix(in srgb, var(--acc) 22%, transparent); }
+.nl-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.nl-txt b { font-size: 1.12rem; font-weight: 800; }
+.nl-txt small { color: var(--ix-muted); font-size: .88rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nl-chev { flex: none; color: var(--ix-muted); font-size: 1.6rem; line-height: 1; }
+.nl-basal { display: flex; align-items: center; gap: 12px; padding: 14px 16px; border-radius: 20px; border: 1.5px solid var(--nl-basal); background: color-mix(in srgb, var(--nl-basal) 16%, var(--nl-surface)); }
+.nl-basal[hidden] { display: none; }
+.nl-basal-btn { flex: none; min-height: 44px; padding: 0 16px; border-radius: 999px; border: 1px solid var(--ix-teal); background: var(--ix-card); color: var(--ix-on); font: inherit; font-weight: 800; cursor: pointer; }
+.nl-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.nl-tile { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; min-height: 92px; padding: 14px; border-radius: 18px; border: 1px solid var(--ix-line); background: var(--ix-card); color: var(--ix-on); font: inherit; text-align: left; cursor: pointer; }
+.nl-tile b, .nl-tile-main b { font-size: 1.02rem; font-weight: 800; }
+.nl-tile small, .nl-tile-main small { color: var(--ix-muted); font-size: .84rem; }
+.nl-water { cursor: default; }
+.nl-tile-main { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.nl-plus { margin-top: auto; min-height: 36px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--ix-line); background: var(--ix-bg); color: var(--ix-on); font: inherit; font-weight: 800; cursor: pointer; }
+.nl-more { display: flex; flex-direction: column; border-radius: 18px; border: 1px solid var(--ix-line); background: var(--ix-card); overflow: hidden; }
+.nl-row { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border: 0; border-top: 1px solid var(--ix-line); background: none; color: var(--ix-on); font: inherit; text-align: left; cursor: pointer; }
+.nl-row:first-child { border-top: 0; }
+.nl-row > span:first-child { font-size: 1.3rem; width: 28px; text-align: center; }
+.nl-row .nl-txt b { font-size: .98rem; font-weight: 700; }
+.nl-row .nl-txt small { font-size: .8rem; }
+
+/* sheets: dark-teal surface, grab handle, round ✕, accent stripe per kind */
+#log-sheet .sheet-card { --acc: var(--ix-teal); background: var(--nl-surface); color: var(--ix-on); border-top: 4px solid var(--acc); padding-top: 6px; }
+#log-sheet .sheet-card[data-kind="food"] { --acc: var(--nl-food); }
+#log-sheet .sheet-card[data-kind="corr"] { --acc: var(--nl-corr); }
+#log-sheet .sheet-card[data-kind="low"] { --acc: var(--nl-low); }
+#log-sheet .sheet-card[data-kind="basal"] { --acc: var(--nl-basal); }
+#log-sheet .muted { color: var(--ix-muted); }
+.sheet-grab { width: 44px; height: 5px; margin: 2px auto 4px; border-radius: 3px; background: var(--ix-line); }
+#log-sheet .sheet-head { background: var(--nl-surface); align-items: flex-start; gap: 10px; border-bottom: 1px solid var(--ix-line); padding: 6px 0 10px; margin-bottom: 10px; top: -6px; }
+#log-sheet .sheet-head h2 { font-size: 1.3rem; font-weight: 800; }
+.sheet-sub { color: var(--ix-muted); font-size: .9rem; margin-top: 2px; }
+.sheet-sub:empty { display: none; }
+.sheet-x { flex: none; width: 38px; height: 38px; border-radius: 50%; border: 0; background: var(--ix-inset2); color: var(--ix-on); font-size: 1rem; cursor: pointer; }
+#log-sheet .sub-card, #log-sheet .med-row, #log-sheet .lt-item { background: var(--ix-card); border-color: var(--ix-line); }
+#log-sheet .btn.primary { background: var(--acc); border-color: var(--acc); color: #fff; }
+#log-sheet .chip { background: var(--ix-card); border-color: var(--ix-line); color: var(--ix-on); }
+#log-sheet .chip.on { background: var(--ix-teal); border-color: var(--ix-teal); color: #fff; }
+#log-sheet .logseg { background: var(--ix-inset2); border-radius: 12px; }
+#log-sheet .logseg button.on { background: var(--ix-card); color: var(--ix-on); box-shadow: 0 0 0 1px var(--ix-line); }
+#log-sheet .slot-name { color: var(--ix-muted); }
+#log-sheet .faces button.on { background: var(--ix-card); border-color: var(--ix-teal); color: var(--ix-on); }
+#log-sheet input, #log-sheet select, #log-sheet textarea { background: var(--ix-bg); border-color: var(--ix-line); color: var(--ix-on); }
+.med-ic.basal { background: color-mix(in srgb, var(--nl-basal) 25%, transparent); }
+.med-row.basal-row { border: 1.5px solid var(--nl-basal); }
+.med-row.basal-row .link { padding: 0; margin-top: 2px; }
+.center { text-align: center; }
+/* Treat a Low: one column so each treat has room for its "how it works for you" badge */
+#log-sheet .lt-grid { grid-template-columns: 1fr; }
+.lt-badge { flex: none; margin-left: auto; padding: 4px 8px; border-radius: 8px; font-size: .74rem; font-weight: 700; white-space: nowrap; background: color-mix(in srgb, var(--ix-good) 16%, transparent); color: var(--ix-good); }
+.lt-badge.fast { background: color-mix(in srgb, var(--ix-warm) 18%, transparent); color: var(--ix-warm); }
+.lt-badge.slow { background: var(--ix-inset2); color: var(--ix-muted); }
+.nl-basal small, .nl-hero .nl-txt small { white-space: normal; }

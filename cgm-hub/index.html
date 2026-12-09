@@ -118,8 +118,8 @@
     <!-- ============ CALCULATOR ============ -->
     <section class="view" id="view-calc" data-view="calc" hidden>
       <div class="card">
-        <h2>Bolus calculator</h2>
-        <p class="muted small">Uses the same steps as Diabetes:M. It only suggests a dose. You decide. Change the glucose if your CGM is off, and leave carbs at 0 for a correction only. Nothing is saved until you tap the button.</p>
+        <h2>💧 Log a Correction</h2>
+        <p class="muted small">Bolus calculator. Uses the same steps as Diabetes:M. It only suggests a dose. You decide. Change the glucose if your CGM is off, and leave carbs at 0 for a correction only. Nothing is saved until you tap the button.</p>
         <div class="notice warn" id="calc-blocked" hidden></div>
 
         <label class="field">
@@ -151,21 +151,40 @@
 
     <!-- ============ LOG ============ -->
     <section class="view" id="view-log" data-view="log" hidden>
-      <div class="log-top"><span></span><h1 class="page-title">New Log</h1><button class="icon-btn log-gear" type="button" data-goto="settings" aria-label="Settings">⚙️</button></div>
-      <div class="log-hub">
-        <button class="hub-tile wide t-calc" data-goto="calc" type="button"><span class="hub-ic">🧮</span><span class="hub-txt"><b>Bolus calculator</b><small>Check a dose: edit your glucose, carbs optional</small></span></button>
-        <button class="hub-tile t-food" data-sheet="food" type="button"><span class="hub-ic">🍽️</span><span class="hub-txt"><b>Food</b><small id="st-food">Add ›</small></span></button>
-        <button class="hub-tile t-low" data-sheet="lowtreat" type="button"><span class="hub-ic">🥴</span><span class="hub-txt"><b>Low</b><small id="st-treat">Treat a low</small></span></button>
-        <button class="hub-tile t-meds" data-sheet="meds" type="button"><span class="hub-ic">💊</span><span class="hub-txt"><b>Meds</b><small id="st-meds">Set up your meds</small></span></button>
-        <button class="hub-tile t-ins" data-sheet="insulin" type="button"><span class="hub-ic">💉</span><span class="hub-txt"><b>Insulin</b><small id="st-basal">Long-acting: not yet</small><small id="st-rapid">Rapid: none yet</small></span></button>
-        <button class="hub-tile t-act" data-sheet="activity" type="button"><span class="hub-ic">🏃‍♀️</span><span class="hub-txt"><b>Activity</b><small id="st-act">Add ›</small></span></button>
-        <button class="hub-tile t-water" data-sheet="water" type="button"><span class="hub-ic">🚰</span><span class="hub-txt"><b>Water</b><small id="st-water">Add ›</small></span></button>
-        <button class="hub-tile t-period" data-sheet="period" type="button"><span class="hub-ic">🌸</span><span class="hub-txt"><b>Period</b><small id="st-period">Log your period</small></span></button>
-        <button class="hub-tile t-mood" data-sheet="mood" type="button"><span class="hub-ic">😶</span><span class="hub-txt"><b>Mood</b><small id="st-mood">How do you feel?</small></span></button>
-        <button class="hub-tile t-bg" data-sheet="bg" type="button"><span class="hub-ic">👆</span><span class="hub-txt"><b>BG</b><small>Manual reading</small></span></button>
-        <button class="hub-tile t-note" data-sheet="note" type="button"><span class="hub-ic">📝</span><span class="hub-txt"><b>Note</b><small>Extra info to log</small></span></button>
-        <button class="hub-tile wide t-diary" data-goto="food" type="button"><span class="hub-ic">📖</span><span class="hub-txt"><b>Food diary</b><small>Meals, carbs and nutrients by day</small></span></button>
-        <button class="hub-tile wide t-set" data-sheet="setting" type="button"><span class="hub-ic">⚙️</span><span class="hub-txt"><b>Setting Adjustment</b><small>Log a change to ICR, ISF, Target BG, etc.</small></span></button>
+      <div class="nl-top">
+        <button class="nl-x" type="button" data-goto="home" aria-label="Close">✕</button>
+        <h1 class="page-title">New Log</h1>
+        <div class="nl-live" id="nl-live" aria-live="polite"><b id="nl-live-bg">--</b><small id="nl-live-sub"></small></div>
+        <button class="nl-gear" type="button" data-goto="settings" aria-label="Settings">⚙️</button>
+      </div>
+      <div class="log-hub nl-hub">
+        <button class="nl-hero h-food" data-sheet="food" type="button"><span class="nl-badge" aria-hidden="true">🍽️</span><span class="nl-txt"><b>Food &amp; Bolus</b><small id="st-food">Meal + calculator</small></span><span class="nl-chev" aria-hidden="true">›</span></button>
+        <button class="nl-hero h-corr" data-goto="calc" type="button"><span class="nl-badge" aria-hidden="true">💉</span><span class="nl-txt"><b>Log a Correction</b><small id="st-corr">High BG dose calculator</small></span><span class="nl-chev" aria-hidden="true">›</span></button>
+        <button class="nl-hero h-low" data-sheet="lowtreat" type="button"><span class="nl-badge" aria-hidden="true">🍬</span><span class="nl-txt"><b>Treat a Low</b><small id="st-treat">Fast carbs + 15m timer</small></span><span class="nl-chev" aria-hidden="true">›</span></button>
+
+        <div class="nl-basal" id="nl-basal" hidden>
+          <span class="nl-txt"><b>💉 Long-Acting Insulin (<span id="nl-basal-u"></span>u)</b><small>Not logged today · also in Meds</small></span>
+          <button class="nl-basal-btn" id="nl-basal-log" type="button">✓ Log <span id="nl-basal-u2"></span>u</button>
+        </div>
+
+        <div class="nl-grid">
+          <button class="nl-tile" data-sheet="meds" type="button"><b>💊 Meds<span id="nl-meds-n"></span></b><small id="st-meds">Set up your meds</small></button>
+          <div class="nl-tile nl-water">
+            <button class="nl-tile-main" data-sheet="water" type="button"><b>💧 Water <span id="nl-water-n"></span></b><small id="st-water">Add ›</small></button>
+            <button class="nl-plus" id="nl-water-plus" type="button" aria-label="Log one cup of water">+1 cup</button>
+          </div>
+          <button class="nl-tile" data-sheet="mood" type="button"><b>🙂 Mood &amp; Body</b><small id="st-mood">Tap to check in</small></button>
+          <button class="nl-tile" data-sheet="period" type="button"><b>🌸 Cycle<span id="nl-cyc-n"></span></b><small id="st-period">Log your period</small></button>
+        </div>
+
+        <div class="nl-more">
+          <button class="nl-row" data-sheet="activity" type="button"><span>🏃</span><span class="nl-txt"><b>Activity</b><small id="st-act">Add ›</small></span><span class="nl-chev">›</span></button>
+          <button class="nl-row" data-sheet="insulin" type="button"><span>💉</span><span class="nl-txt"><b>Insulin dose</b><small><span id="st-rapid">Rapid: none yet</span> · <span id="st-basal">Long-acting: not yet</span></small></span><span class="nl-chev">›</span></button>
+          <button class="nl-row" data-sheet="bg" type="button"><span>👆</span><span class="nl-txt"><b>Finger-stick BG</b><small>Manual reading</small></span><span class="nl-chev">›</span></button>
+          <button class="nl-row" data-sheet="note" type="button"><span>📝</span><span class="nl-txt"><b>Note</b><small>Anything else worth remembering</small></span><span class="nl-chev">›</span></button>
+          <button class="nl-row" data-goto="food" type="button"><span>📖</span><span class="nl-txt"><b>Food diary</b><small>Meals, carbs and nutrients by day</small></span><span class="nl-chev">›</span></button>
+          <button class="nl-row" data-sheet="setting" type="button"><span>⚙️</span><span class="nl-txt"><b>Log a Setting Change</b><small>ICR · ISF · Target · Basal</small></span><span class="nl-chev">›</span></button>
+        </div>
       </div>
 
       <div class="card">
@@ -175,7 +194,8 @@
 
       <div class="modal sheet-modal" id="log-sheet" hidden role="dialog" aria-modal="true" aria-labelledby="sheet-title">
         <div class="modal-card sheet-card">
-          <div class="sheet-head"><h2 id="sheet-title">Log</h2><button class="link" id="sheet-close" type="button">Done</button></div>
+          <div class="sheet-grab" aria-hidden="true"></div>
+          <div class="sheet-head"><div class="grow"><h2 id="sheet-title">Log</h2><div class="sheet-sub" id="sheet-sub"></div></div><button class="sheet-x" id="sheet-close" type="button" aria-label="Close">✕</button></div>
 
           <div data-logpanel="food" hidden>
             <div class="imported" id="food-imported" hidden></div>
@@ -349,7 +369,8 @@
               <button class="chip" type="button">🪫 Drained</button><button class="chip" type="button">😮‍💨 Diabetes feels like a lot</button>
               <button class="chip" type="button">😌 Calm</button><button class="chip" type="button">💪 Motivated</button>
             </div>
-            <button class="btn primary" id="mood-save" type="button">Done</button>
+            <p class="muted small center">Auto-tags today in Insights → Patterns &amp; Explore</p>
+            <button class="btn primary" id="mood-save" type="button">Save check-in</button>
             <div class="notice" id="mood-msg" hidden></div>
           </div>
 

@@ -14,7 +14,10 @@
   // =====================================================================
   // Sheets
   // =====================================================================
-  const TITLES = { mood: '🙂 How do you feel?', food: '🍽️ Food', rapid: '💧 Rapid insulin', basal: '💧 Long-acting insulin', meds: '💊 Meds & supplements', activity: '🏃 Activity', water: '💧 Water', period: '🌸 Period', bg: '👆 Blood check', note: '📝 Note', setting: '⚙️ Setting adjustment', lowtreat: '🥴 Low', insulin: '💉 Insulin' };
+  const TITLES = { mood: '🙂 Mood & Body Check-In', food: '🍽️ Food & Bolus', rapid: '💧 Rapid insulin', basal: '💉 Long-acting insulin', meds: '💊 Meds & Daily Insulin', activity: '🏃 Activity', water: '💧 Water', period: '🌸 Cycle', bg: '👆 Finger-stick BG', note: '📝 Note', setting: '⚙️ Log a Setting Change', lowtreat: '🍬 Treat a Low', insulin: '💉 Insulin' };
+  const SUBS = { lowtreat: 'Pick a fast-acting treat', rapid: 'Correction or extra dose', setting: 'ICR · ISF · Target · Basal', meds: 'Tap the circle when you take it' };
+  // accent stripe on top of each sheet, matching its hub card
+  const KIND = { food: 'food', rapid: 'corr', lowtreat: 'low', basal: 'basal', meds: 'basal', mood: 'teal', water: 'teal', period: 'teal', activity: 'teal', bg: 'corr', note: 'teal', setting: 'teal' };
   function openSheet (name) {
     // 💉 Insulin opens on rapid, or on long-acting if that hasn't been taken today and it's past the usual time
     if (name === 'insulin') {
@@ -28,6 +31,8 @@
     $('log-sheet').hidden = false;
     document.body.classList.add('sheet-open');
     $('sheet-title').textContent = TITLES[name] || 'Log';
+    $('sheet-sub').textContent = SUBS[name] || '';
+    document.querySelector('#log-sheet .sheet-card').dataset.kind = KIND[name] || 'teal';
     F.showLogTab(name);
     if (name === 'food' && !$('log-time').value) $('log-time').value = nowInput();
     if (name === 'food' && window.CGMHubUsual) window.CGMHubUsual.render();
@@ -185,6 +190,7 @@
     const scheduled = list.filter((m) => m.times.length);
     if (!list.length) { due.appendChild(el('p', 'muted', 'No meds yet. Tap “✏️ Add or edit meds” below to set up your list.')); $('med-manage').open = true; }
     else if (!scheduled.length) due.appendChild(el('p', 'muted small', 'Nothing scheduled. Your meds are under “As needed”.'));
+    if (basalUnits()) { const hd = el('div', 'slot-head'); hd.appendChild(el('span', 'slot-name', 'DAILY INSULIN')); due.appendChild(hd); due.appendChild(basalRow()); }
     // doses grouped by time of day
     for (const [slot, a, b] of SLOTS) {
       const doses = [];
@@ -326,16 +332,78 @@
   // =====================================================================
   // Tile statuses
   // =====================================================================
+  // ---------- long-acting: 1-tap banner on the hub, and a row in Meds ----------
+  const basalUnits = () => Number(C.S.basalUnits) || 0;
+  const basalToday = (today) => (today || C.treatments.filter((t) => t.t >= startOfDay())).filter((t) => t.insulin > 0 && C.isBasal(t)).sort((a, b) => a.t - b.t);
+  let basalPosting = false;
+  async function logBasalNow () {
+    const u = basalUnits();
+    if (!u || basalPosting) return;
+    basalPosting = true;
+    const name = C.S.basalName || 'Long-acting insulin';
+    try {
+      await C.apiPostTreatment({ eventType: 'Basal Injection', insulin: u, insulinType: name, notes: name + ' ' + u + 'u', created_at: new Date().toISOString(), enteredBy: 'CGM Hub' });
+      if (window.CGMHubHomeSheets && window.CGMHubHomeSheets.toast) window.CGMHubHomeSheets.toast('💉 ' + name + ' ' + u + 'u logged');
+      await C.refresh(false);
+    } catch (e) { if (window.CGMHubHomeSheets && window.CGMHubHomeSheets.toast) window.CGMHubHomeSheets.toast('Couldn’t save: ' + e.message); } finally { basalPosting = false; }
+    renderStatus(); if (!$('log-sheet').hidden) renderMeds();
+  }
+  function renderBasalBanner (today) {
+    const u = basalUnits();
+    const show = !!u && !basalToday(today).length;
+    $('nl-basal').hidden = !show;
+    if (show) { $('nl-basal-u').textContent = r1(u); $('nl-basal-u2').textContent = r1(u); }
+  }
+  $('nl-basal-log').addEventListener('click', (ev) => { ev.currentTarget.disabled = true; logBasalNow().finally(() => { $('nl-basal-log').disabled = false; }); });
+  function basalRow () {
+    const u = basalUnits();
+    const done = basalToday()[0];
+    const row = el('div', 'med-row basal-row' + (done ? ' done' : ''));
+    row.appendChild(el('span', 'med-ic basal', '💉'));
+    const mid = el('div', 'grow');
+    mid.appendChild(el('div', 'title', (C.S.basalName || 'Long-acting insulin') + ' (' + r1(done ? done.insulin : u) + 'u)'));
+    mid.appendChild(el('div', 'muted small', done ? '✓ Taken ' + C.clockTime(done.t) + ' · edit it in Today’s log' : 'Daily basal · logs your usual dose'));
+    row.appendChild(mid);
+    if (!done) {
+      const b = el('button', 'btn primary slim', 'Log ' + r1(u) + 'u'); b.type = 'button';
+      b.addEventListener('click', () => { b.disabled = true; logBasalNow(); });
+      row.appendChild(b);
+      const other = el('button', 'link small', 'Other amount'); other.type = 'button';
+      other.addEventListener('click', () => openSheet('basal'));
+      mid.appendChild(other);
+    } else row.appendChild(el('span', 'med-check on', '✓'));
+    return row;
+  }
+  // water: +1 cup right on the hub tile
+  $('nl-water-plus').addEventListener('click', async (ev) => {
+    const b = ev.currentTarget; b.disabled = true;
+    try {
+      await C.apiPostTreatment({ eventType: 'Water', water: 250, notes: '250 ml water', created_at: new Date().toISOString(), enteredBy: 'CGM Hub' });
+      if (window.CGMHubHomeSheets && window.CGMHubHomeSheets.toast) window.CGMHubHomeSheets.toast('💧 +1 cup');
+      await C.refresh(false);
+    } catch (e) { if (window.CGMHubHomeSheets && window.CGMHubHomeSheets.toast) window.CGMHubHomeSheets.toast('Couldn’t save: ' + e.message); } finally { b.disabled = false; renderStatus(); }
+  });
+
   function renderStatus () {
     const t0 = startOfDay();
     const today = C.treatments.filter((t) => t.t >= t0);
     const carbs = today.reduce((s, t) => s + t.carbs, 0);
     const md = today.find((t) => t.eventType === 'Mood');
-    $('st-mood').textContent = md ? (md.notes || '').replace(/^Feeling: /, '') : 'How do you feel?';
+    $('st-mood').textContent = md ? (md.notes || '').replace(/^Feeling: /, '') : 'Tap to check in';
     const foodCarbs = today.reduce((s2, t) => s2 + t.carbs, 0); // low treats count toward the day too
-    $('st-food').textContent = foodCarbs ? Math.round(foodCarbs) + ' g carbs today' : 'Add ›';
+    $('st-food').textContent = foodCarbs ? Math.round(foodCarbs) + 'g carbs today · meal + calculator' : 'Meal + carbs + dose calculator';
     const e = C.entries && C.entries[0];
-    $('st-treat').textContent = e && Date.now() - e.t < 15 * MIN ? 'Current BG = ' + C.fmtBG(e.mg) : 'Treat a low';
+    const freshE = e && Date.now() - e.t < 15 * MIN ? e : null;
+    $('st-treat').textContent = freshE && C.statusOf(freshE.mg) === 'low' ? 'BG ' + C.fmtBG(freshE.mg) + ' now · fast carbs + 15m timer' : 'Fast carbs + 15m timer';
+    let corr = 'High BG dose calculator';
+    if (freshE) { try { const r = C.calcFor(0); corr = 'Current BG ' + C.fmtBG(freshE.mg) + (r.ready ? ' · ' + (r.isLow ? 0 : r.shown) + 'u suggested' : ''); } catch (err) { /* calculator not set up */ } }
+    $('st-corr').textContent = corr;
+    // live badge in the header
+    $('nl-live-bg').textContent = freshE ? C.fmtBG(freshE.mg) + ' ' + ((C.ARROWS && C.ARROWS[freshE.dir]) || '') : '--';
+    $('nl-live-bg').className = freshE ? 'bg-' + C.statusOf(freshE.mg) : '';
+    let iob = 0; try { iob = C.onBoard().iob || 0; } catch (err) { iob = 0; }
+    $('nl-live-sub').textContent = C.unitLabel() + ' · ' + r1(Math.max(0, iob)) + 'u IOB';
+    renderBasalBanner(today);
     const rapid = today.filter((t) => t.insulin > 0 && !C.isBasal(t)).sort((a2, b2) => b2.t - a2.t);
     const basal = today.filter((t) => t.insulin > 0 && C.isBasal(t));
     $('st-basal').textContent = basal.length ? '✅ ' + r1(basal[0].insulin) + 'u long-acting' : '◻️ Long-acting: not yet';
@@ -349,12 +417,24 @@
     $('st-act').textContent = actBits.length ? actBits.join(' · ') : 'Add ›';
     const water = today.reduce((s2, t) => s2 + (t.water || 0), 0);
     const goalCups = Math.round((Number(C.S.waterGoal) || 2000) / 250);
-    $('st-water').textContent = Math.floor(water / 250) + '/' + goalCups + ' cups drank';
+    $('st-water').textContent = Math.floor(water / 250) + '/' + goalCups + ' cups logged';
+    $('nl-water-n').textContent = '(' + Math.floor(water / 250) + '/' + goalCups + ')';
     // meds: scheduled doses taken
     const list = meds().filter((m) => m.times.length);
     const total = list.reduce((s, m) => s + m.times.length, 0);
     const taken = list.reduce((s, m) => s + Math.min(m.times.length, takenToday(m.name).length), 0);
-    $('st-meds').textContent = !meds().length ? 'Set up your meds' : total ? `${taken}/${total} taken today` + (taken === total ? ' ✓' : '') : 'As needed only';
+    $('nl-meds-n').textContent = total ? ' (' + taken + '/' + total + ')' : '';
+    let medSub = !meds().length ? 'Set up your meds' : !total ? 'As needed only' : taken === total ? 'All taken ✓' : '';
+    if (!medSub) {
+      // the next time-of-day slot with an untaken dose
+      const hNow = new Date().getHours();
+      const open = [];
+      for (const m of list) { const n = takenToday(m.name).length; m.times.slice(n).forEach((t) => open.push(Number(t.slice(0, 2)))); }
+      const slotOf = (h) => (SLOTS.find(([, a, b]) => h >= a && h < b) || SLOTS[0])[0];
+      const overdue = open.filter((h) => h <= hNow);
+      medSub = (overdue.length ? slotOf(Math.min(...overdue)) : slotOf(Math.min(...open))) + ' due';
+    }
+    $('st-meds').textContent = medSub;
     // period
     const model = F.cycleModel();
     const tile = document.querySelector('[data-sheet="period"]');
@@ -364,6 +444,7 @@
       const inPeriod = !last.end && Date.now() - last.start < 10 * DAY;
       const next = last.start + model.avgLen * DAY;
       const away = Math.round((next - startOfDay()) / DAY);
+      $('nl-cyc-n').textContent = ' (Day ' + (Math.round((startOfDay() - last.start) / DAY) + 1) + ')';
       $('st-period').textContent = inPeriod ? 'Day ' + (Math.round((startOfDay() - last.start) / DAY) + 1) + ' of your period'
         : away > 1 ? '~' + away + ' days away' : away === 1 ? '~tomorrow' : away === 0 ? '~today' : 'Due ~' + -away + ' day' + (away === -1 ? '' : 's') + ' ago';
     } else { $('st-period').textContent = 'Log your period'; }

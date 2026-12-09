@@ -34,6 +34,35 @@
     box.appendChild(big);
     box.appendChild(el('div', 'muted small', C.unitLabel() + ' · ' + Math.round((Date.now() - e.t) / MIN) + ' min ago' + (st === 'low' ? ' · 15 g fast sugar, then re-check in 15 min' : '')));
   }
+  // how each treat usually works for you (last 60 days), cached for 12 h
+  const ST_KEY = 'cgmhub.treatStats.v1';
+  let stats = (() => { try { return JSON.parse(localStorage.getItem(ST_KEY)) || null; } catch (e) { return null; } })();
+  let statsLoading = false;
+  async function loadStats () {
+    if (statsLoading || (stats && Date.now() - stats.at < 12 * 3600e3)) return;
+    const I = window.CGMHubInsights, Lw = window.CGMHubLows;
+    if (!I || !I.loadData || !Lw) return;
+    statsLoading = true;
+    try {
+      const d = await I.loadData(Date.now() - 60 * 864e5, Date.now());
+      const r = Lw.compute(d.series, d.trs);
+      stats = { at: Date.now(), list: r.treats.map((t) => ({ name: t.name, n: t.n, r30: t.r30, rb: t.bounceOf ? t.bounce / t.bounceOf : null })) };
+      try { localStorage.setItem(ST_KEY, JSON.stringify(stats)); } catch (e) { /* ignore */ }
+      if (!$('log-sheet').hidden) renderGrid();
+    } catch (e) { /* offline: no badges */ } finally { statsLoading = false; }
+  }
+  function statFor (name) {
+    if (!stats || !stats.list) return null;
+    const k = name.toLowerCase();
+    return stats.list.find((x) => x.n >= 2 && (x.name.toLowerCase() === k || x.name.toLowerCase().includes(k) || k.includes(x.name.toLowerCase())));
+  }
+  function badge (st) {
+    const rise = st.r30 != null ? (C.mmol() ? (st.r30 >= 0 ? '+' : '−') + (Math.abs(st.r30) / C.MGDL_PER_MMOL).toFixed(1) : (st.r30 >= 0 ? '+' : '−') + Math.round(Math.abs(st.r30))) + ' at 30m' : '';
+    if (st.rb != null && st.rb >= 0.4) return ['fast', '⚡ Fast · ' + Math.round(st.rb * 100) + '% rebound'];
+    if (st.r30 != null && st.r30 < 20) return ['slow', '🐢 Slower · ' + rise];
+    if (st.rb != null && st.rb <= 0.15) return ['ok', '● Steady' + (rise ? ' · ' + rise : ' · ' + Math.round(st.rb * 100) + '% rebound')];
+    return ['ok', '● ' + (rise || 'OK')];
+  }
   function renderGrid () {
     const g = $('lt-grid');
     if (!g) return;
@@ -47,6 +76,8 @@
       tx.appendChild(el('b', null, t.name));
       tx.appendChild(el('small', null, t.carbs + ' g' + (t.serv ? ' · ' + t.serv : '')));
       main.appendChild(tx);
+      const st = statFor(t.name);
+      if (st && !n) { const [k, txt] = badge(st); main.appendChild(el('span', 'lt-badge ' + k, txt)); }
       if (n) main.appendChild(el('span', 'lt-n', '×' + n));
       main.addEventListener('click', () => { if (editing) return; pick[t.name] = n + 1; render(); });
       b.appendChild(main);
@@ -74,6 +105,7 @@
     $('lt-msg').hidden = true;
     $('lt-time').value = C.toLocalInput(new Date());
     render();
+    loadStats();
   }
 
   // symptoms
