@@ -985,7 +985,8 @@ button.dot.ok { border: 2px solid var(--text-2); background: transparent; }
 .log-hub .t-mood { background: #4f8a1f; }
 .log-hub .t-bg, .log-hub .t-note, .log-hub .t-set { background: #5f5f63; }
 .log-hub .hub-tile:active { transform: scale(.98); }
-.log-hub .t-set .hub-txt small { white-space: normal; }
+.log-hub .t-set .hub-txt small, .log-hub .t-calc .hub-txt small { white-space: normal; }
+.log-hub .t-calc { background: #0f7f89; }
 @media (max-width: 360px) { .log-hub .hub-ic { font-size: 1.9rem; } .log-hub .hub-txt b { font-size: 1.15rem; } }
 .ins-seg { display: grid; grid-template-columns: 1fr 1fr; width: 100%; margin-bottom: 12px; }
 
