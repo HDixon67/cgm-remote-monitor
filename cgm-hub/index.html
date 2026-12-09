@@ -183,6 +183,7 @@
           <button class="nl-row" data-sheet="bg" type="button"><span>👆</span><span class="nl-txt"><b>Finger-stick BG</b><small>Manual reading</small></span><span class="nl-chev">›</span></button>
           <button class="nl-row" data-sheet="note" type="button"><span>📝</span><span class="nl-txt"><b>Note</b><small>Anything else worth remembering</small></span><span class="nl-chev">›</span></button>
           <button class="nl-row" data-goto="food" type="button"><span>📖</span><span class="nl-txt"><b>Food diary</b><small>Meals, carbs and nutrients by day</small></span><span class="nl-chev">›</span></button>
+          <button class="nl-row" data-sheet="visit" type="button"><span>🩺</span><span class="nl-txt"><b>Care team visit</b><small>What changed · what to watch · next appointment</small></span><span class="nl-chev">›</span></button>
           <button class="nl-row" data-sheet="setting" type="button"><span>⚙️</span><span class="nl-txt"><b>Log a Setting Change</b><small>ICR · ISF · Target · Basal</small></span><span class="nl-chev">›</span></button>
         </div>
       </div>
@@ -421,6 +422,8 @@
             <button class="btn primary" id="lt-save" type="button">Log low</button>
             <div class="notice" id="lt-msg" hidden></div>
           </div>
+
+          <div data-logpanel="visit" id="visit-panel" hidden></div>
 
           <div data-logpanel="setting" hidden>
             <div class="small b">What did you change?</div>
@@ -984,5 +987,6 @@
   <script src="prebolus.js"></script>
   <script src="homesheets.js"></script>
   <script src="when.js"></script>
+  <script src="visits.js"></script>
 </body>
 </html>

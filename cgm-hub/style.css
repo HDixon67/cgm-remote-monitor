@@ -1631,3 +1631,33 @@ div.ix-rank-row { cursor: default; }
 .lt-badge.fast { background: color-mix(in srgb, var(--ix-warm) 18%, transparent); color: var(--ix-warm); }
 .lt-badge.slow { background: var(--ix-inset2); color: var(--ix-muted); }
 .nl-basal small, .nl-hero .nl-txt small { white-space: normal; }
+
+/* 🩺 Care team visits */
+.vf-list { display: grid; gap: 8px; margin: 6px 0; }
+.vf-row { display: flex; gap: 8px; align-items: center; }
+.vf-row input { flex: 1; min-width: 0; }
+.vf-x { flex: none; width: 34px; height: 34px; border-radius: 50%; border: 0; background: var(--ix-inset2); color: var(--ix-on); cursor: pointer; }
+.vf-watch { padding: 8px; border-radius: 14px; background: var(--ix-card); border: 1px solid var(--ix-line); }
+.vf-check { align-items: center; margin-top: 6px; }
+.vf-check .chip { min-height: 30px; padding: 4px 10px; font-size: .82rem; }
+.vf-hints .chip { min-height: 32px; font-size: .85rem; }
+.vf-done { font-weight: 700; margin: 8px 0 12px; }
+.care-card { border: 1.5px solid var(--ix-teal); }
+.care-head { display: flex; align-items: center; gap: 8px; width: 100%; padding: 0; border: 0; background: none; color: inherit; font: inherit; font-size: 1.05rem; text-align: left; cursor: pointer; }
+.care-meta { margin: 4px 0 6px; }
+.care-item { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-top: 1px solid var(--line); }
+.care-item .grow { flex: 1; min-width: 0; }
+.care-t { font-weight: 700; }
+.care-due { color: var(--high); font-weight: 600; }
+.care-acts { display: flex; gap: 6px; flex: none; flex-wrap: wrap; justify-content: flex-end; }
+.care-q { display: flex; align-items: center; gap: 8px; padding: 6px 0; }
+.care-q.done span { text-decoration: line-through; opacity: .6; }
+.care-qs { margin-bottom: 8px; }
+.care-visit { margin: 8px 0; padding: 10px 12px; border-radius: 14px; background: var(--card-2); }
+.care-visit summary { font-weight: 700; cursor: pointer; }
+.care-sheet .btn.primary { width: 100%; }
+#log-sheet textarea, .care-sheet textarea { width: 100%; box-sizing: border-box; font: inherit; padding: 10px 12px; border: 1px solid var(--ix-line); border-radius: 12px; resize: vertical; }
+.care-item { flex-wrap: wrap; }
+.care-item .grow { flex: 1 1 100%; }
+.care-acts { flex: 1 1 100%; justify-content: flex-start; }
+.care-q .grow { flex: 1; min-width: 0; }
