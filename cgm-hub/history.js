@@ -41,7 +41,7 @@
     if (st.cmpB === 'p7') return 'the 7 days before';
     if (st.cmpB === 'p14') return 'the 14 days before';
     if (st.cmpB === 'custom') return 'your custom period';
-    if (/^change:/.test(st.cmpB)) { const c = changes.find((x) => 'change:' + x.t === st.cmpB); return c ? 'before ' + fmt(c.t) + ' change' : 'before the change'; }
+    if (/^change:/.test(st.cmpB)) { const c = changes.find((x) => 'change:' + x.t === st.cmpB); if (c) return 'before ' + fmt(c.t) + ' change'; const t = Number(st.cmpB.slice(7)); const V = window.CGMHubVisits && window.CGMHubVisits.visitAt && window.CGMHubVisits.visitAt(t); return V ? 'before ' + fmt(t) + ' visit' : 'before ' + fmt(t); }
     return 'the period before';
   }
   function label (a, b) {
@@ -379,6 +379,7 @@
   window.CGMHubHistory = {
     render, glucoseStats, period, onChange: (f) => listeners.push(f),
     setTab: (t) => { st.tab = t; save(); paintHeader(); if (t === 'stats') render(); notify('tab'); },
+    setCustom: (a, b, cmpB) => { st.custom = [a, b]; st.days = 'custom'; st.endOff = 0; if (cmpB) { st.cmp = true; st.cmpB = cmpB; } cmpOpen = false; changed('range'); },
     setRange: (days, cmpB) => { st.days = days; st.endOff = 0; if (cmpB) { st.cmp = true; st.cmpB = cmpB; } changed('range'); },
     get changes () { return changes; },
   };

@@ -90,6 +90,9 @@
     p.appendChild(el('p', 'muted small', 'Type in your new numbers. The calculator switches over on the day they start.'));
     const sBox = el('div', 'vf-set'); sBox.id = 'vf-set'; p.appendChild(sBox);
     resetSettings(); paintSettings();
+    const ap = el('label', 'check vf-apply-l'); const apI = el('input'); apI.type = 'checkbox'; apI.id = 'vf-apply'; apI.checked = true;
+    ap.append(apI, el('span', null, 'Apply changes to bolus calculator now (or on the day they start)'));
+    p.appendChild(ap);
 
     p.appendChild(el('div', 'slot-name', 'THINGS TO WATCH'));
     p.appendChild(el('p', 'muted small', 'These stay pinned on Home with a check-in, until you mark them done.'));
@@ -252,31 +255,79 @@
     }
     return out;
   }
+  // ---------- what changed, in a few words: "Breakfast ICR 1:9 → 1:10" ----------
+  const SLOT_OF_H = (h) => (h < 4 ? 'Overnight' : h < 11 ? 'Breakfast' : h < 16 ? 'Lunch' : h < 22 ? 'Dinner' : 'Evening');
+  const valAt = (list, t) => { let v = list.length ? Number(list[0].v) : null; for (const x of list) if (x.t <= t) v = Number(x.v); return v; };
+  const fmtV = (k, v) => (v == null ? '?' : k === 'ratio' ? '1:' + r1(v) : String(r1(v)));
+  // -> { text, slots: ['Breakfast', …] }
+  function diffOf (kind, from, to) {
+    if (kind === 'basal') {
+      const parts = [];
+      if (from.u !== to.u) parts.push(r1(from.u || 0) + 'u → ' + r1(to.u) + 'u');
+      if ((from.time || '') !== (to.time || '')) parts.push(from.time ? fmtTime(from.time) + ' → ' + fmtTime(to.time) : 'at ' + fmtTime(to.time));
+      return { text: 'Long-acting ' + (parts.join(', ') || describe('basal', to)), slots: ['Overnight'] };
+    }
+    const name = kind === 'ratio' ? 'ICR' : kind === 'isf' ? 'ISF' : kind;
+    from = Array.isArray(from) ? from : []; to = Array.isArray(to) ? to : [];
+    if (from.length <= 1 && to.length <= 1) return { text: name + ' ' + fmtV(kind, from.length ? from[0].v : null) + ' → ' + fmtV(kind, to.length ? to[0].v : null), slots: [] };
+    // compare at the middle of each part of the day, so a 00:00–11:00 block counts as breakfast
+    const REP = [['Overnight', '03:00'], ['Breakfast', '08:00'], ['Lunch', '12:30'], ['Dinner', '18:00'], ['Evening', '22:30']];
+    const out = REP.map(([slot, t]) => ({ slot, a: valAt(from, t), b: valAt(to, t) })).filter((x) => x.a !== x.b);
+    if (!out.length) return { text: name + ' (same values, new times)', slots: [] };
+    const slots = out.map((x) => x.slot);
+    if (out.length >= 4 && out.every((x) => x.a === out[0].a && x.b === out[0].b)) return { text: name + ' ' + fmtV(kind, out[0].a) + ' → ' + fmtV(kind, out[0].b), slots: [] };
+    // merge neighbours with the same change: "Overnight–Breakfast ICR 1:10 → 1:12"
+    const merged = [];
+    for (const x of out) { const l = merged[merged.length - 1]; if (l && l.a === x.a && l.b === x.b && REP.findIndex((r) => r[0] === x.slot) === l.end + 1) { l.to = x.slot; l.end++; } else merged.push(Object.assign({ to: null, end: REP.findIndex((r) => r[0] === x.slot) }, x)); }
+    const txt = merged.slice(0, 2).map((x) => x.slot + (x.to ? '–' + x.to : '') + ' ' + name + ' ' + fmtV(kind, x.a) + ' → ' + fmtV(kind, x.b)).join(', ') + (merged.length > 2 ? ' +' + (merged.length - 2) + ' more' : '');
+    return { text: txt, slots };
+  }
   const changeLine = (x) => {
-    const name = { ratio: 'Carb ratio', isf: 'Correction factor', basal: 'Long-acting' }[x.kind];
     const when = x.start === dayInput(Date.now()) ? '' : ' (from ' + fmtDay(new Date(x.start + 'T12:00')) + ')';
-    return name + ': ' + (x.kind === 'basal' ? describe('basal', x.from) + ' → ' + describe('basal', x.val) : describe(x.kind, x.val)) + when;
+    return diffOf(x.kind, x.from, x.val).text + when;
   };
-  // put a change into the calculator / daily insulin; Settings history logs it (noted as from the visit)
+  // put a change into the calculator / daily insulin
   function applyOne (x) {
     if (x.kind === 'basal') { if (x.val.u) C.S.basalUnits = x.val.u; if (x.val.time) C.S.basalTime = x.val.time; else delete C.S.basalTime; }
     else C.S.sched = Object.assign({}, C.S.sched || {}, { [x.kind]: x.val });
   }
   const pending = () => (Array.isArray(C.S.pendingSet) ? C.S.pendingSet : []);
-  function afterApply () {
-    C.S.changeNote = 'Care team visit'; C.saveSettings();
-    if (window.CGMHubChanges) window.CGMHubChanges.check();
-    renderHome();
+  // 📜 Settings history gets one entry per change, linked to the visit (visitId), timed when it took effect,
+  // so Compare / Explore / "did it help?" all see the exact moment. The automatic logger is told it's done.
+  async function logChanges (list, opts) {
+    const Ch = window.CGMHubChanges;
+    if (!Ch || !list.length) return;
+    // tell the automatic logger first, so it doesn't log the same change a second time while these post
+    if (opts.applied) { C.S.changeSnap = Ch.snapshot(); delete C.S.changeNote; C.saveSettings(); }
+    for (const x of list) {
+      const timeOnly = x.kind === 'basal' && x.from.u === x.val.u;
+      const what = timeOnly ? 'other' : x.kind;
+      const from = x.kind === 'basal' ? (timeOnly ? 'Long-acting at ' + (x.from.time ? fmtTime(x.from.time) : '?') : String(r1(x.from.u || 0))) : Ch.describe(x.kind, x.from);
+      const to = x.kind === 'basal' ? (timeOnly ? 'Long-acting at ' + fmtTime(x.val.time) : String(r1(x.val.u))) : Ch.describe(x.kind, x.val);
+      const at = opts.at || Date.now();
+      const rec = { eventType: Ch.TYPE, created_at: new Date(at).toISOString(), enteredBy: 'CGM Hub', what, from, to,
+        fromVal: x.kind === 'basal' ? (timeOnly ? x.from.time || '' : x.from.u) : x.from, toVal: x.kind === 'basal' ? (timeOnly ? x.val.time : x.val.u) : x.val,
+        window: '', reasons: ['Care team visit'], note: (x.who || 'Care team') + ' visit' + (x.kind === 'basal' && !timeOnly && x.val.time ? ' · new time ' + fmtTime(x.val.time) : ''),
+        auto: false, applied: !!opts.applied, visitId: x.visitId || '', checkAt: at + 3 * DAY };
+      rec.notes = diffOf(x.kind, x.from, x.val).text + ' · from ' + rec.note;
+      try { await C.apiPostTreatment(rec); } catch (e) { /* offline: the automatic logger catches it next time */ }
+    }
+    if (Ch.refresh) Ch.refresh();
   }
   // changes that start on a later day switch over once that day comes
-  function applyDue () {
+  let applyingDue = false;
+  async function applyDue () {
+    if (applyingDue) return;
     const today = dayInput(Date.now());
     const due = pending().filter((x) => x.start <= today);
     if (!due.length) return;
+    applyingDue = true;
     due.forEach(applyOne);
     C.S.pendingSet = pending().filter((x) => x.start > today);
-    afterApply();
+    C.saveSettings();
     toast('⚙️ New settings from your care team start today');
+    try { await logChanges(due, { applied: true, at: Math.min(Date.now(), new Date(due[0].start + 'T00:00').getTime()) }); } finally { applyingDue = false; }
+    renderHome();
   }
   function pendingBasal () { return pending().find((x) => x.kind === 'basal') || null; }
 
@@ -290,31 +341,39 @@
     const qs = $('vf-qs').value.split('\n').map((s) => s.trim()).filter(Boolean);
     const sets = collectSettings();
     if (typeof sets === 'string') { C.showMsg('vf-msg', sets, 'warn'); return; }
-    sets.forEach((x) => changes.push(changeLine(x)));
-    if (!summary && !changes.length && !watch.length && !a1c && !f.who.length) { C.showMsg('vf-msg', 'Add at least a note, a change or something to watch.', 'warn'); return; }
+    const apply = !$('vf-apply') || $('vf-apply').checked;
+    const visitId = 'visit-' + uid();
     const who = f.who.length ? f.who.join(', ') : 'Care team';
-    const doc = { eventType: TYPE, created_at: t.toISOString(), enteredBy: 'CGM Hub', who: f.who, a1c, summary, changes, watch, nextVisit: $('vf-next').value || '',
-      settings: sets.map((x) => ({ kind: x.kind, from: x.from, to: x.val, start: x.start })),
+    sets.forEach((x) => { x.visitId = visitId; x.who = shortWho(f.who); changes.push(changeLine(x)); });
+    if (!summary && !changes.length && !watch.length && !a1c && !f.who.length) { C.showMsg('vf-msg', 'Add at least a note, a change or something to watch.', 'warn'); return; }
+    const doc = { eventType: TYPE, created_at: t.toISOString(), enteredBy: 'CGM Hub', visitId, who: f.who, a1c, summary, changes, watch, nextVisit: $('vf-next').value || '',
+      settings: sets.map((x) => ({ kind: x.kind, from: x.from, to: x.val, start: x.start, text: diffOf(x.kind, x.from, x.val).text, applied: apply })),
       notes: '🩺 ' + who + ' visit' + (a1c ? ' · A1c ' + a1c + '%' : '') + (changes.length ? ' · changed: ' + changes.join('; ') : '') + (summary ? ' · ' + summary : '') };
     $('vf-save').disabled = true;
     try {
       await C.apiPostTreatment(doc);
       if (qs.length) setQuestions(questions().concat(qs.map((text) => ({ id: uid(), text, done: false }))));
-      cache = null;
+      cache = null; outCache.clear();
+      try { localStorage.removeItem(DISMISS_KEY + visitId); } catch (e) { /* private mode */ }
       const today = dayInput(Date.now());
-      const nowSets = sets.filter((x) => x.start <= today), later = sets.filter((x) => x.start > today);
+      const nowSets = apply ? sets.filter((x) => x.start <= today) : [], later = apply ? sets.filter((x) => x.start > today) : [];
       if (later.length) C.S.pendingSet = pending().filter((p) => !later.some((x) => x.kind === p.kind)).concat(later);
-      if (nowSets.length) { C.S.pendingSet = pending().filter((p) => !nowSets.some((x) => x.kind === p.kind)); nowSets.forEach(applyOne); afterApply(); } else if (later.length) C.saveSettings();
+      if (nowSets.length) { C.S.pendingSet = pending().filter((p) => !nowSets.some((x) => x.kind === p.kind)); nowSets.forEach(applyOne); }
+      C.saveSettings();
+      // history entries: applied now → now; not applied → at the visit (so before/after still works)
+      if (nowSets.length) await logChanges(nowSets, { applied: true, at: Math.max(t.getTime(), Date.now() - 60e3) });
+      if (!apply && sets.length) await logChanges(sets, { applied: false, at: t.getTime() });
       const settingish = !sets.length && changes.some((s) => /carb ratio|icr|correction|isf|sensitiv|long-acting|basal|target/i.test(s));
       const p = $('visit-panel'); p.textContent = '';
       p.appendChild(el('div', 'vf-done', '✅ Visit saved' + (watch.length ? '. ' + watch.length + ' thing' + (watch.length === 1 ? '' : 's') + ' to watch are pinned on Home.' : '.')));
       if (sets.length) {
         const ul = el('ul', 'small vf-applied');
-        sets.forEach((x) => ul.appendChild(el('li', null, (x.start <= today ? '✅ Using now: ' : '⏭️ Starts ' + fmtDay(new Date(x.start + 'T12:00')) + ': ') + changeLine(x).replace(/ \(from .*\)$/, ''))));
+        sets.forEach((x) => ul.appendChild(el('li', null, (!apply ? '📜 Noted (calculator unchanged): ' : x.start <= today ? '✅ Using now: ' : '⏭️ Starts ' + fmtDay(new Date(x.start + 'T12:00')) + ': ') + changeLine(x).replace(/ \(from .*\)$/, ''))));
         p.appendChild(ul);
+        p.appendChild(el('p', 'muted small', 'Home will show how it’s going since this visit for the next 14 days.'));
       }
       if (settingish) {
-        p.appendChild(el('p', 'small', 'You changed a setting. Log it as a setting change too, so the calculator uses the new number and Insights can show before vs after.'));
+        p.appendChild(el('p', 'small', 'You changed a setting. Add the new numbers under “Update my settings” next time, or log it as a setting change, so the calculator and Insights know.'));
         const go = el('button', 'btn primary', '⚙️ Log the setting change'); go.type = 'button';
         go.addEventListener('click', () => { if (window.CGMHubLogHub) window.CGMHubLogHub.openSheet('setting'); });
         p.appendChild(go);
@@ -322,8 +381,146 @@
       const see = el('button', 'btn', '🩺 Open care team'); see.type = 'button';
       see.addEventListener('click', () => { if (window.CGMHubLogHub) window.CGMHubLogHub.closeSheet(); openCare(); });
       p.appendChild(see);
-      renderHome();
+      renderHome(); renderSince();
     } catch (e) { C.showMsg('vf-msg', e.message, 'danger'); $('vf-save').disabled = false; }
+  }
+
+  // ---------- the visit as a milestone: how it's going since ----------
+  const SHORT = { Endocrinologist: 'Endo', 'Diabetes nurse / educator': 'DNE', Dietitian: 'Dietitian', 'Family doctor': 'Doctor', Other: 'Care team' };
+  function shortWho (who) { const w = (who || []).map((x) => SHORT[x] || x); return w.length ? w.slice(0, 2).join(' + ') : 'Care team'; }
+  const idOf = (v) => v.raw.visitId || v._id;
+  const DISMISS_KEY = 'cgmhub.sinceVisit.x.';
+  const dismissed = (v) => { try { return !!localStorage.getItem(DISMISS_KEY + idOf(v)); } catch (e) { return false; } };
+  const settingsOf = (v) => (Array.isArray(v.raw.settings) ? v.raw.settings : []);
+  // the change line for a visit: structured settings first, else the first typed change
+  function changeText (v) {
+    const s = settingsOf(v);
+    if (s.length) return s.map((x) => x.text || diffOf(x.kind, x.from, x.to).text).join('; ');
+    return v.changes[0] || '';
+  }
+  // what to watch for this visit: { what: Explore question, label, plural }
+  function targetOf (v) {
+    const s = settingsOf(v);
+    const r = s.find((x) => x.kind === 'ratio');
+    if (r) { const sl = diffOf('ratio', r.from, r.to).slots.filter((x) => /Breakfast|Lunch|Dinner/.test(x)); if (sl.length === 1) return { what: sl[0].toLowerCase(), label: sl[0], plural: sl[0] + 's', kind: 'meal' }; return { what: 'meals', label: 'Meal', plural: 'Meals', kind: 'meal' }; }
+    if (s.some((x) => x.kind === 'isf')) return { what: 'corr', label: 'Correction', plural: 'Corrections', kind: 'corr' };
+    if (s.some((x) => x.kind === 'basal')) return { what: 'night', label: 'Overnight', plural: 'Overnights', kind: 'night' };
+    const txt = (v.changes.join(' ') + ' ' + v.summary).toLowerCase();
+    const m = /breakfast|lunch|dinner/.exec(txt);
+    if (m && /ratio|icr|carb/.test(txt)) { const L = m[0][0].toUpperCase() + m[0].slice(1); return { what: m[0], label: L, plural: L + 's', kind: 'meal' }; }
+    if (/isf|correction|sensitiv/.test(txt)) return { what: 'corr', label: 'Correction', plural: 'Corrections', kind: 'corr' };
+    if (/basal|long.?acting|overnight|lantus|tresiba|levemir|toujeo|basaglar/.test(txt)) return { what: 'night', label: 'Overnight', plural: 'Overnights', kind: 'night' };
+    return { what: 'lows', label: 'Low', plural: 'Lows', kind: 'lows' };
+  }
+  // the latest visit in the last 14 days that wasn't dismissed
+  async function milestone () {
+    let visits = [];
+    try { visits = await list(); } catch (e) { return null; }
+    const v = visits.find((x) => x.t <= Date.now() + HOUR_MS && Date.now() - x.t <= 14 * DAY);
+    return v && !dismissed(v) ? v : null;
+  }
+  const HOUR_MS = 36e5;
+  function visitAt (t) { return cache && cache.list.find((v) => Math.abs(v.t - t) < 60e3) || null; }
+  // before (the same number of days just before the visit) vs since the visit
+  const outCache = new Map();
+  async function outcome (v, until) {
+    const end = until || Date.now();
+    const key = idOf(v) + '|' + Math.round(end / (10 * 60e3));
+    if (outCache.has(key)) return outCache.get(key);
+    const I = window.CGMHubInsights, X = window.CGMHubExplore;
+    if (!I) return null;
+    const span = Math.min(14 * DAY, Math.max(DAY, end - v.t));
+    const d = await I.loadData(v.t - span, end);
+    const L = C.toMg(C.S.low), H = C.toMg(C.S.high);
+    const before = d.series.filter((p) => p.t < v.t), after = d.series.filter((p) => p.t >= v.t);
+    const tir = (s) => (s.length >= 12 ? (s.filter((p) => p.mg >= L && p.mg <= H).length / s.length) * 100 : null);
+    const tg = targetOf(v);
+    const out = { v, span, afterH: after.length * 5 / 60, tirB: tir(before), tirA: tir(after), tg, a: null, b: null };
+    const rate = (n, of) => ({ n, of, pct: of ? (n / of) * 100 : null });
+    if (tg.kind === 'meal' || tg.kind === 'corr') {
+      if (X) {
+        const ev = X.events(d.series, d.trs);
+        const F = Object.assign({ kind: [], slot: [], tod: [], start: [], after: [] }, tg.kind === 'corr' ? { kind: ['corr'] } : { kind: ['meal', 'mealcorr'], slot: /^(breakfast|lunch|dinner)$/.test(tg.what) ? [tg.what] : [] });
+        const l = X.filter(ev, F);
+        const lb = l.filter((e) => e.t < v.t), la = l.filter((e) => e.t >= v.t);
+        out.b = rate(lb.filter((e) => e.lowIn).length, lb.length); out.a = rate(la.filter((e) => e.lowIn).length, la.length);
+        out.metric = tg.label + ' lows';
+      }
+    } else if (tg.kind === 'night') {
+      const night = (s) => s.filter((p) => new Date(p.t).getHours() < 6);
+      const nb = night(before), na = night(after);
+      out.b = { pct: tir(nb) }; out.a = { pct: tir(na) }; out.metric = 'Overnight in range'; out.up = true;
+    } else {
+      const lows = (s) => { let n = 0, inLow = false; for (const p of s) { if (p.mg < L && !inLow) { n++; inLow = true; } else if (p.mg >= L + 9) inLow = false; } return n; };
+      const db = Math.max(1, before.length * 5 / 1440), da = Math.max(1, after.length * 5 / 1440);
+      out.b = { pct: before.length ? lows(before) / db : null, per: true }; out.a = { pct: after.length ? lows(after) / da : null, per: true }; out.metric = 'Lows / day';
+    }
+    outCache.set(key, out);
+    return out;
+  }
+  const arrow = (d, up) => (d == null || Math.abs(d) < 0.05 ? '' : d > 0 ? '↑' : '↓');
+  // { tir: 'TIR: 76.2% (↑ 6.2%)', target: 'Breakfast lows: 0/4 (↓ from 100%)', good: true|false|null, early }
+  function outcomeText (o) {
+    if (!o) return null;
+    if (o.afterH < 6) return { early: true, tir: 'Too early to tell — the first numbers show up after a few hours of readings.' };
+    const r = {};
+    if (o.tirA != null) { const d = o.tirB != null ? o.tirA - o.tirB : null; r.tir = 'TIR: ' + o.tirA.toFixed(1) + '%' + (d != null ? ' (' + (arrow(d) || '→') + ' ' + Math.abs(d).toFixed(1) + '%)' : ''); r.tirD = d; }
+    if (o.a && o.a.pct != null) {
+      if (o.a.of != null) r.target = o.metric + ': ' + o.a.n + '/' + o.a.of + (o.b && o.b.of ? ' (' + (arrow(o.a.pct - o.b.pct) || '→') + ' from ' + Math.round(o.b.pct) + '%)' : '');
+      else if (o.a.per) r.target = o.metric + ': ' + o.a.pct.toFixed(1) + (o.b && o.b.pct != null ? ' (' + (arrow(o.a.pct - o.b.pct) || '→') + ' from ' + o.b.pct.toFixed(1) + ')' : '');
+      else r.target = o.metric + ': ' + Math.round(o.a.pct) + '%' + (o.b && o.b.pct != null ? ' (' + (arrow(o.a.pct - o.b.pct) || '→') + ' from ' + Math.round(o.b.pct) + '%)' : '');
+      if (o.a.of === 0) r.target = 'No ' + o.tg.plural.toLowerCase() + ' logged since the visit yet';
+    }
+    // good = TIR up and the target didn't get worse
+    let score = 0;
+    if (r.tirD != null) score += r.tirD > 1 ? 1 : r.tirD < -1 ? -1 : 0;
+    if (o.a && o.b && o.a.pct != null && o.b.pct != null && (o.a.of == null || o.a.of > 0)) { const dd = o.a.pct - o.b.pct; const better = o.up ? dd > 0 : dd < 0; if (Math.abs(dd) > (o.a.per ? 0.1 : 2)) score += better ? 1 : -1; }
+    r.good = score > 0 ? true : score < 0 ? false : null;
+    // one line for the report: "Since Dec 9: Breakfast lows 100% → 0% • TIR +6.2%"
+    const bits = [];
+    if (o.a && o.b && o.a.pct != null && o.b.pct != null && (o.a.of == null || o.a.of > 0)) bits.push(o.metric + ' ' + (o.a.per ? o.b.pct.toFixed(1) + ' → ' + o.a.pct.toFixed(1) : Math.round(o.b.pct) + '% → ' + Math.round(o.a.pct) + '%'));
+    if (r.tirD != null) bits.push('TIR ' + (r.tirD >= 0 ? '+' : '−') + Math.abs(r.tirD).toFixed(1) + '%');
+    else if (o.tirA != null) bits.push('TIR ' + o.tirA.toFixed(1) + '%');
+    r.line = 'Since ' + fmtShort(o.v.t) + ': ' + (bits.join(' • ') || 'collecting data');
+    return r;
+  }
+  const fmtShort = (t) => new Date(t).toLocaleDateString([], { month: 'short', day: 'numeric' });
+  const titleOf = (v) => fmtShort(v.t) + ' ' + shortWho(v.who) + ' Visit';
+  const tomorrowStart = () => { const d = new Date(); d.setHours(0, 0, 0, 0); return d.getTime() + DAY; };
+  function compare (v) { C.go('trends'); const Hh = window.CGMHubHistory; if (Hh) { Hh.setTab('stats'); if (Hh.setCustom) Hh.setCustom(v.t, tomorrowStart(), 'change:' + v.t); } }
+  function check (v) { const X = window.CGMHubExplore; if (X && X.focusVisit) X.focusVisit(v.t, targetOf(v).what); }
+
+  // ---------- Home: "Since Dec 9 DNE Visit • Day 4" ----------
+  const since = el('div', 'card since-card'); since.hidden = true; since.setAttribute('aria-live', 'polite');
+  let sinceBusy = false;
+  async function renderSince () {
+    if (!since.parentNode) { const hero = $('bg-status'); if (!hero) return; hero.parentNode.insertBefore(since, hero.nextSibling); }
+    if (sinceBusy) return; sinceBusy = true;
+    try {
+      const v = await milestone();
+      if (!v) { since.hidden = true; return; }
+      const dayN = Math.floor((new Date().setHours(0, 0, 0, 0) - new Date(v.t).setHours(0, 0, 0, 0)) / DAY) + 1;
+      since.textContent = ''; since.hidden = false;
+      const hd = el('div', 'since-head');
+      hd.appendChild(el('b', 'grow', '🩺 Since ' + titleOf(v) + ' • Day ' + dayN));
+      const x = el('button', 'since-x', '×'); x.type = 'button'; x.setAttribute('aria-label', 'Hide this card');
+      x.addEventListener('click', () => { try { localStorage.setItem(DISMISS_KEY + idOf(v), '1'); } catch (e) { /* private mode */ } since.hidden = true; });
+      hd.appendChild(x); since.appendChild(hd);
+      const ch = changeText(v);
+      if (ch) { const p = el('div', 'since-change'); p.appendChild(el('b', null, 'Change: ')); p.appendChild(document.createTextNode(ch)); since.appendChild(p); }
+      const strip = el('div', 'since-strip'); strip.appendChild(el('div', 'muted small', 'Working it out…')); since.appendChild(strip);
+      const tg = targetOf(v);
+      const btns = el('div', 'since-btns');
+      const b1 = el('button', 'since-pill', '📊 Compare Before/After ›'); b1.type = 'button'; b1.addEventListener('click', () => compare(v));
+      const b2 = el('button', 'since-pill', '🔍 Check ' + tg.plural + ' ›'); b2.type = 'button'; b2.addEventListener('click', () => check(v));
+      btns.append(b1, b2); since.appendChild(btns);
+      let o = null; try { o = outcomeText(await outcome(v)); } catch (e) { /* offline */ }
+      strip.textContent = '';
+      if (!o) { strip.appendChild(el('div', 'muted small', 'Couldn’t load your numbers (offline?).')); return; }
+      strip.classList.toggle('good', o.good === true); strip.classList.toggle('bad', o.good === false);
+      if (o.tir) strip.appendChild(el('div', null, o.tir));
+      if (o.target) strip.appendChild(el('div', null, o.target));
+    } finally { sinceBusy = false; }
   }
 
   // ---------- Home: what to watch + next visit ----------
@@ -411,7 +608,7 @@
         const mid = el('div', 'grow'); mid.appendChild(el('div', 'care-t', changeLine(x).replace(/ \(from .*\)$/, ''))); mid.appendChild(el('div', 'muted small', 'Switches over ' + startWord(x.start).toLowerCase() + ' · ' + (x.kind === 'basal' ? 'until then: ' + describe('basal', nowBasal()) : 'until then: ' + describe(x.kind, curSched(x.kind)))));
         const acts = el('div', 'care-acts');
         const now = el('button', 'btn slim', 'Start now'); now.type = 'button';
-        now.addEventListener('click', () => { C.S.pendingSet = pending().filter((y) => y !== x); applyOne(x); afterApply(); toast('✅ Using the new ' + (x.kind === 'basal' ? 'long-acting dose' : 'settings') + ' now'); fillCare(c); });
+        now.addEventListener('click', () => { C.S.pendingSet = pending().filter((y) => y !== x); applyOne(x); C.saveSettings(); logChanges([x], { applied: true }); renderHome(); toast('✅ Using the new ' + (x.kind === 'basal' ? 'long-acting dose' : 'settings') + ' now'); fillCare(c); });
         const cancel = el('button', 'btn slim', 'Cancel'); cancel.type = 'button';
         cancel.addEventListener('click', () => { if (!window.confirm('Cancel this upcoming change?')) return; C.S.pendingSet = pending().filter((y) => y !== x); C.saveSettings(); renderHome(); fillCare(c); });
         acts.append(now, cancel); r.append(mid, acts); c.appendChild(r);
@@ -471,8 +668,11 @@
     }
   }
 
-  let applying = false;
-  C.hooks.render.push(() => { if (!applying) { applying = true; try { applyDue(); } finally { applying = false; } } if (!$('view-home').hidden) renderHome(); });
+  let lastSince = 0;
+  C.hooks.render.push(() => {
+    applyDue();
+    if (!$('view-home').hidden) { renderHome(); if (Date.now() - lastSince > 5 * 60e3 || since.hidden) { lastSince = Date.now(); renderSince(); } }
+  });
   setTimeout(applyDue, 0);
-  window.CGMHubVisits = { list, openForm, openCare, renderHome, questions, pendingBasal, fmtTime };
+  window.CGMHubVisits = { list, openForm, openCare, renderHome, renderSince, questions, pendingBasal, fmtTime, outcome, outcomeText, changeText, targetOf, titleOf, shortWho, compare, check, visitAt, diffOf };
 })();

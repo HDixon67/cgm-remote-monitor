@@ -725,5 +725,14 @@
     C.go('trends');
     if (H()) { H().setTab('explore'); H().setRange(days, 'change:' + c.t); }
   }
-  window.CGMHubExplore = { render, events, summarize, filter, focusChange, ask, parse, describe, select };
+  // from a care visit / the clinician report: one question (breakfast, corr, night…) from a moment on, vs the same span before
+  function focusVisit (t, what, until) {
+    const n = Q0(); n.after = 'any';
+    if (what === 'night') { n.what = 'lows'; n.when = 'night'; } else n.what = what || 'lows';
+    q = n; text = describe(n); data = null;
+    const end = until || (() => { const d = new Date(); d.setHours(0, 0, 0, 0); return d.getTime() + DAY; })();
+    C.go('trends');
+    if (H()) { H().setTab('explore'); if (H().setCustom) H().setCustom(t, end, 'change:' + t); }
+  }
+  window.CGMHubExplore = { render, events, summarize, filter, focusChange, focusVisit, ask, parse, describe, select };
 })();

@@ -65,13 +65,119 @@
   }
   function para (sec, t, cls) { sec.appendChild(el('p', cls || null, t)); text.push(t); }
 
+  // ---------- 🩺 Clinician check-in (the triage cards on top) ----------
+  const r1 = (v) => Math.round(v * 10) / 10;
+  function card (box, cls, title) { const c = el('section', 'ck-card' + (cls ? ' ' + cls : '')); if (title) c.appendChild(el('h3', null, title)); box.appendChild(c); return c; }
+  function goOut () { if (modal) { modal.hidden = true; document.body.classList.remove('rp-open'); } }
+  async function checkIn (box, full, a, b, last, A0, A1, B0, B1) {
+    box.textContent = '';
+    const V = window.CGMHubVisits, X = window.CGMHubExplore;
+    text.push('CLINICIAN CHECK-IN');
+    // last visit recap
+    if (last && V) {
+      const c = card(box, 'ck-recap');
+      const h = el('h3'); h.appendChild(el('span', 'ck-ic', '🩺')); h.appendChild(document.createTextNode(' Last Visit Recap • ' + V.titleOf(last))); c.appendChild(h);
+      const ch = V.changeText(last);
+      if (ch) { const p = el('p', 'ck-change'); p.appendChild(el('b', null, 'Change: ')); p.appendChild(document.createTextNode(ch)); c.appendChild(p); }
+      else if (last.summary) c.appendChild(el('p', 'ck-change', last.summary));
+      const strip = el('div', 'ck-strip', 'Working it out…'); c.appendChild(strip);
+      const more = el('button', 'ck-link', 'View Visit Details ›'); more.type = 'button';
+      more.addEventListener('click', () => { goOut(); V.openCare(); });
+      c.appendChild(more);
+      let o = null; try { o = V.outcomeText(await V.outcome(last)); } catch (e) { /* offline */ }
+      strip.textContent = o ? (o.early ? o.tir : o.line) : 'Couldn’t work out the before/after (offline?).';
+      if (o) { strip.classList.toggle('good', o.good === true); strip.classList.toggle('bad', o.good === false); }
+      text.push('Last visit: ' + V.titleOf(last) + (ch ? ' · Change: ' + ch : ''), strip.textContent);
+    }
+    // glycemic summary, before vs after
+    const sA = full.series.filter((p) => p.t >= A0 && p.t < A1), sB = full.series.filter((p) => p.t >= B0 && p.t < B1);
+    const gA = glucose(sA, A0, A1), gB = glucose(sB, B0, B1);
+    const c2 = card(box, null, 'Glycemic Summary (Before vs. After)');
+    const vis = last && A0 === last.t;
+    c2.appendChild(el('p', 'ck-sub', vis ? 'Since the ' + V.titleOf(last) + ' vs the same number of days before' : 'Last ' + days + ' days vs the ' + days + ' days before'));
+    if (!gA) c2.appendChild(el('p', 'ck-sub', 'No CGM readings yet in this period.'));
+    else {
+      const L = C.toMg(C.S.low), H = C.toMg(C.S.high);
+      const row = el('div', 'ck-glu');
+      const left = el('div', 'ck-tir');
+      left.appendChild(el('div', 'ck-k', 'TIME IN RANGE'));
+      left.appendChild(el('div', 'ck-big', gA.band[2].toFixed(1) + '%'));
+      if (gB) { const dl = gA.band[2] - gB.band[2]; left.appendChild(el('div', 'ck-delta ' + (dl > 0.5 ? 'up' : dl < -0.5 ? 'down' : ''), (dl >= 0 ? '↑ ' : '↓ ') + Math.abs(dl).toFixed(1) + '% vs prior')); }
+      row.appendChild(left);
+      const bars = el('div', 'ck-bars');
+      const lab = ['>' + C.fmtBG(250), C.fmtBG(H) + '–' + C.fmtBG(250), C.fmtBG(L) + '–' + C.fmtBG(H), C.fmtBG(54) + '–' + C.fmtBG(L), '<' + C.fmtBG(54)];
+      [4, 3, 2, 1, 0].forEach((k, i) => {
+        const r = el('div', 'ck-bar'); r.appendChild(el('span', 'ck-bl', lab[i]));
+        const tr = el('span', 'ck-bt'); const f = el('span', 'ck-bf b' + k); f.style.width = Math.max(gA.band[k] > 0 ? 2 : 0, gA.band[k]) + '%'; tr.appendChild(f); r.appendChild(tr);
+        r.appendChild(el('span', 'ck-bp b' + k, (gA.band[k] > 0 && gA.band[k] < 1 ? '<1' : Math.round(gA.band[k])) + '%'));
+        bars.appendChild(r);
+      });
+      row.appendChild(bars); c2.appendChild(row);
+      // TDD from the doses logged in the period
+      const ins = full.trs.filter((t) => t.t >= A0 && t.t < A1 && t.insulin > 0);
+      const dd = Math.max(1, (Math.min(A1, Date.now()) - A0) / DAY);
+      const tot = ins.reduce((s2, t) => s2 + t.insulin, 0), bas = ins.filter((t) => C.isBasal(t)).reduce((s2, t) => s2 + t.insulin, 0);
+      const pills = el('div', 'ck-pills');
+      const pill = (t) => { pills.appendChild(el('span', 'ck-pill', t)); };
+      pill('GMI: ' + gA.gmi.toFixed(1) + '%');
+      pill('CV: ' + gA.cv.toFixed(1) + '% (' + (gA.cv < 36 ? 'Stable' : 'High') + ')');
+      pill('TDD: ' + (tot ? r1(tot / dd) + 'u' + (bas ? ' (' + Math.round((bas / tot) * 100) + '% basal)' : '') : '–'));
+      c2.appendChild(pills);
+      text.push('Time in range ' + gA.band[2].toFixed(1) + '%' + (gB ? ' (' + (gA.band[2] - gB.band[2] >= 0 ? '+' : '−') + Math.abs(gA.band[2] - gB.band[2]).toFixed(1) + '% vs prior)' : '') + ' · GMI ' + gA.gmi.toFixed(1) + '% · CV ' + gA.cv.toFixed(1) + '%' + (tot ? ' · TDD ' + r1(tot / dd) + 'u' : ''));
+    }
+    // meal & ratio check
+    if (X) {
+      const ev = X.events(full.series, full.trs).filter((e) => e.t >= A0 && e.t < A1);
+      const F = (o) => Object.assign({ kind: [], slot: [], tod: [], start: [], after: [] }, o);
+      const c3 = card(box, null, 'Meal & Ratio Check');
+      const tbl = el('div', 'ck-rows');
+      const status = (n, low, rise) => (n < 3 ? ['grey', 'Not enough yet'] : low >= 0.15 || (rise != null && rise >= 80) ? ['red', 'Needs review'] : low >= 0.05 || (rise != null && rise >= 50) ? ['amber', 'Borderline'] : ['green', 'In range']);
+      const addRow = (name, set, mid, st, what) => {
+        const r = el('button', 'ck-row'); r.type = 'button';
+        r.appendChild(el('span', 'ck-rn', name + (set ? ' (' + set + ')' : '')));
+        r.appendChild(el('span', 'ck-rm', mid));
+        const s3 = el('span', 'ck-rs ' + st[0]); s3.appendChild(el('i')); s3.appendChild(document.createTextNode(st[1])); r.appendChild(s3);
+        r.addEventListener('click', () => { goOut(); X.focusVisit(A0, what); });
+        r.setAttribute('aria-label', name + ': ' + mid + ', ' + st[1] + '. Open in Explore');
+        tbl.appendChild(r); text.push(name + (set ? ' (' + set + ')' : '') + ' | ' + mid + ' | ' + st[1]);
+      };
+      for (const [slot, label] of [['breakfast', 'Breakfast'], ['lunch', 'Lunch'], ['dinner', 'Dinner']]) {
+        const l = X.filter(ev, F({ kind: ['meal', 'mealcorr'], slot: [slot] }));
+        if (!l.length) { addRow(label, '', 'none logged', ['grey', '–'], slot); continue; }
+        const m = X.summarize(l);
+        const icr = median(l.map((e) => e.icrSet));
+        addRow(label, icr ? '1:' + r1(icr) : '', (m.rise != null ? '+' + amt(Math.max(0, m.rise)) + ' peak' : '–') + ' · ' + Math.round(m.low * 100) + '% low', status(l.length, m.low, m.rise), slot);
+      }
+      const cl = X.filter(ev, F({ kind: ['corr'] }));
+      if (cl.length) {
+        const m = X.summarize(cl);
+        let st = status(cl.length, m.low, null);
+        if (st[0] === 'green') st = ['green', 'Target met'];
+        if (st[0] === 'green' && m.perUnit != null && m.isf && Math.abs(m.perUnit - m.isf) / m.isf > 0.4) st = ['amber', 'Borderline'];
+        addRow('Corrections', m.isf ? amt(m.isf) : '', (m.perUnit != null ? '−' + amt(m.perUnit) + '/u' : '–') + ' · ' + Math.round(m.low * 100) + '% low', st, 'corr');
+      } else addRow('Corrections', '', 'none logged', ['grey', '–'], 'corr');
+      c3.appendChild(tbl);
+      c3.appendChild(el('p', 'ck-sub', 'Tap a row to see the 2-hour curves in Explore. Peak = typical rise after eating, in ' + C.unitLabel() + '.'));
+    }
+    const cta = el('button', 'ck-cta', '＋ Log Today’s Visit & Changes'); cta.type = 'button';
+    cta.addEventListener('click', () => { goOut(); C.go('log'); if (window.CGMHubLogHub) window.CGMHubLogHub.openSheet('visit'); });
+    box.appendChild(cta);
+    box.appendChild(el('h3', 'ck-full', '📄 Full report'));
+  }
+
   async function build (root) {
     text = [];
     root.textContent = '';
+    const ckBox = modal.querySelector('.ck-wrap'); ckBox.textContent = '';
     root.appendChild(el('p', 'muted', 'Putting your report together…'));
     const b = Date.now(), a = b - days * DAY;
-    let d, changes = [];
-    try { d = await I.loadData(a, b); } catch (e) { root.textContent = ''; root.appendChild(el('p', null, 'Couldn’t load your data (offline?).')); return; }
+    let d, full, changes = [], last = null;
+    try { const V = window.CGMHubVisits; if (V) last = (await V.list()).find((v) => v.t <= b) || null; } catch (e) { /* no visits */ }
+    // before vs after: since the last visit when it's in this period, otherwise this period vs the one before
+    let A0 = a, A1 = b, B0 = a - (b - a), B1 = a;
+    if (last && last.t >= a && b - last.t >= 3 * HOUR) { A0 = last.t; B0 = last.t - (b - last.t); B1 = last.t; }
+    try { full = await I.loadData(Math.min(a, B0), b); d = { series: full.series.filter((p) => p.t >= a), trs: full.trs.filter((t) => t.t >= a) }; } catch (e) { root.textContent = ''; root.appendChild(el('p', null, 'Couldn’t load your data (offline?).')); return; }
+    try { await checkIn(ckBox, full, a, b, last, A0, A1, B0, B1); } catch (e) { ckBox.textContent = ''; }
     try { if (window.CGMHubChanges) changes = (await window.CGMHubChanges.list()).filter((c) => c.t >= a); } catch (e) { /* none */ }
     root.textContent = '';
     const u = C.unitLabel();
@@ -200,33 +306,36 @@
     modal.id = 'report-modal';
     modal.hidden = true;
     modal.setAttribute('role', 'dialog'); modal.setAttribute('aria-modal', 'true'); modal.setAttribute('aria-label', 'Report for your doctor');
+    modal.setAttribute('aria-label', 'Clinician check-in');
     const bar = el('div', 'rp-actions');
-    const close = el('button', 'link', '‹ Back'); close.type = 'button';
+    const top = el('div', 'ck-top');
+    const close = el('button', 'ck-back', '‹'); close.type = 'button'; close.setAttribute('aria-label', 'Back');
     close.addEventListener('click', () => { modal.hidden = true; document.body.classList.remove('rp-open'); });
-    bar.appendChild(close);
+    const pr = el('button', 'ck-pdf', '📄 PDF / Share'); pr.type = 'button';
+    top.append(close, el('h2', null, 'Clinician Check-In'), pr);
+    bar.appendChild(top);
     const seg = el('div', 'chips');
     for (const n of [14, 30, 90]) { const c = el('button', 'chip', n + ' days'); c.type = 'button'; c.dataset.n = n; c.addEventListener('click', () => { days = n; paint(); }); seg.appendChild(c); }
-    bar.appendChild(seg);
-    const pr = el('button', 'btn primary', '🖨️ Print / Save PDF'); pr.type = 'button';
     pr.addEventListener('click', async () => {
       const native = Cap && Cap.isNativePlatform && Cap.isNativePlatform();
       const has = native && Cap.isPluginAvailable ? Cap.isPluginAvailable('Print') : !!Printer;
-      if (native && !has) { note('📲 Saving as PDF needs the newest CGM Hub app. Settings → Connections → Health Connect → “Get the Android app”, install it over this one, then try again. Or use 📋 Copy as text.'); return; }
+      if (native && !has) { note('📲 Saving as PDF needs the newest CGM Hub app. Settings → Connections → Health Connect → “Get the Android app”, install it over this one, then try again. Or use 📋 Copy text.'); return; }
       if (native) {
-        try { await Printer.print({ name: 'CGM Hub report ' + new Date().toISOString().slice(0, 10) }); } catch (e) { note('Couldn’t open the print screen: ' + (e && e.message ? e.message : e) + '. Use 📋 Copy as text instead.'); }
+        try { await Printer.print({ name: 'CGM Hub report ' + new Date().toISOString().slice(0, 10) }); } catch (e) { note('Couldn’t open the print screen: ' + (e && e.message ? e.message : e) + '. Use 📋 Copy text instead.'); }
         return;
       }
-      try { window.print(); } catch (e) { note('This browser can’t print. Use 📋 Copy as text instead.'); }
+      try { window.print(); } catch (e) { note('This browser can’t print. Use 📋 Copy text instead.'); }
     });
     const note = (t) => { let n = bar.querySelector('.rp-note-msg'); if (!n) { n = el('p', 'notice warn rp-note-msg'); bar.appendChild(n); } n.textContent = t; };
-    const cp = el('button', 'btn', '📋 Copy as text'); cp.type = 'button';
+    const cp = el('button', 'chip ck-copy', '📋 Copy text'); cp.type = 'button';
     cp.addEventListener('click', async () => {
       const t = text.concat(C.S.reportNotes ? ['', 'MY NOTES & QUESTIONS', C.S.reportNotes] : []).join('\n');
       try { await navigator.clipboard.writeText(t); cp.textContent = '✅ Copied'; } catch (e) { const ta = el('textarea', 'ex-copy'); ta.value = t; ta.readOnly = true; bar.appendChild(ta); ta.select(); cp.textContent = 'Select all & copy below'; }
-      setTimeout(() => { cp.textContent = '📋 Copy as text'; }, 2500);
+      setTimeout(() => { cp.textContent = '📋 Copy text'; }, 2500);
     });
-    const btns = el('div', 'rp-btns'); btns.appendChild(pr); btns.appendChild(cp); bar.appendChild(btns);
+    seg.appendChild(cp); bar.appendChild(seg);
     modal.appendChild(bar);
+    modal.appendChild(el('div', 'ck-wrap'));
     modal.appendChild(el('div', 'rp-page'));
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !modal.hidden) close.click(); });
     document.body.appendChild(modal);
