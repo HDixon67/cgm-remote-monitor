@@ -1543,3 +1543,20 @@ div.ix-rank-row { cursor: default; }
 .med-miss .mm-b.ok { background: #0f7f89; color: #fff; }
 .med-miss .mm-b.no { background: transparent; color: inherit; border-color: currentColor; opacity: .85; }
 .med-miss .mm-row > span:first-child { flex: 1; min-width: 0; }
+
+/* Insights: compact compare summary + shrink the sticky header on scroll */
+.ix-cmp-mini { display: flex; align-items: center; gap: 6px; width: 100%; margin: 8px 0 2px; padding: 6px 10px; border-radius: 12px; border: 0; background: var(--ix-inset2); color: var(--ix-on); font: inherit; font-size: .88rem; text-align: left; cursor: pointer; }
+.ix-cmp-mini[hidden] { display: none; }
+.ix-cmp-mini .vs { color: var(--ix-muted); font-size: .8rem; }
+.ix-cmp-mini .grow { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ix-cmp-mini .edit { flex: none; color: var(--ix-teal); font-weight: 700; }
+.ix-cmp-done { justify-self: end; color: var(--ix-teal); }
+.ix-head.ix-mini .ix-top, .ix-head.ix-mini .ix-pills { display: none; }
+.ix-head.ix-mini .ix-cmp-btn { min-height: 34px; }
+/* the bottom bar always sits above page content (sticky table columns were painting over it) */
+.tabbar { z-index: 8; }
+.chg-checks { display: grid; gap: 10px; }
+.chg-check-head { display: flex; align-items: flex-start; gap: 8px; }
+.card.chg-check.pinned { border-width: 2px; }
+.chg-later { margin-top: 8px; }
+.chg-acts { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; flex: none; }

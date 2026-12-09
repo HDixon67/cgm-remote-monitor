@@ -111,7 +111,11 @@
         if (del.dataset.armed !== '1') { del.dataset.armed = '1'; del.textContent = 'Tap again'; setTimeout(() => { del.dataset.armed = ''; del.textContent = 'Delete'; }, 3000); return; }
         try { await C.apiDeleteTreatment(x._id); cache = null; render(); } catch (e) { del.textContent = 'Couldn’t delete'; }
       });
-      li.appendChild(del);
+      const again = el('button', 'link small', '🔍 Check in'); again.type = 'button';
+      again.setAttribute('aria-label', 'Show a did-it-help check-in for this change on Home');
+      again.addEventListener('click', () => { checkInAgain(x._id); again.textContent = '✓ On Home'; });
+      const acts = el('div', 'chg-acts'); acts.append(again, del);
+      li.appendChild(acts);
       ul.appendChild(li);
     }
     box.appendChild(ul);
@@ -231,31 +235,77 @@
   }
 
   // ---------- Home: "did it help?" a few days after a change ----------
-  const DONE_KEY = 'cgmhub.chgChecked';
+  // Each check-in can be pinned (stays on Home until unpinned), snoozed ("remind me in 3 days")
+  // or marked done. Changes saved from Settings get a 3-day check-in too.
+  const DONE_KEY = 'cgmhub.chgChecked', ST_KEY = 'cgmhub.chgState.v1';
   const doneIds = () => { try { return JSON.parse(localStorage.getItem(DONE_KEY)) || []; } catch (e) { return []; } };
-  const card = el('div', 'card chg-check'); card.hidden = true;
+  const chkState = () => { try { return JSON.parse(localStorage.getItem(ST_KEY)) || {}; } catch (e) { return {}; } };
+  function setChk (id, patch) {
+    const all = chkState();
+    all[id] = Object.assign({}, all[id], patch);
+    for (const k of Object.keys(patch)) if (patch[k] == null) delete all[id][k];
+    try { localStorage.setItem(ST_KEY, JSON.stringify(all)); } catch (e) { /* ignore */ }
+  }
+  const checkAtOf = (x) => x.checkAt || (Date.now() - x.t < 30 * DAY ? x.t + 3 * DAY : 0);
+  function dueList (items) {
+    const all = chkState(), legacyDone = doneIds(), now = Date.now();
+    return items.filter((x) => {
+      const s = all[x._id] || {};
+      if (s.pin) return true;
+      if (s.done || (legacyDone.includes(x._id) && !s.snooze)) return false;
+      if (s.snooze) return now >= s.snooze;
+      const at = checkAtOf(x);
+      return at && now >= at && now - at < 21 * DAY;
+    });
+  }
+  const box = el('div', 'chg-checks'); box.hidden = true;
   async function renderCard () {
-    if (!card.parentNode) { const a = $('brief-open'); if (a) a.parentNode.insertBefore(card, a); else return; }
+    if (!box.parentNode) { const a = $('brief-open'); if (a) a.parentNode.insertBefore(box, a); else return; }
     let items = [];
-    try { items = await list(); } catch (e) { card.hidden = true; return; }
-    const done = doneIds();
-    const due = items.find((x) => x.checkAt && x.checkAt <= Date.now() && Date.now() - x.checkAt < 21 * DAY && !done.includes(x._id));
-    card.hidden = !due;
-    if (!due) return;
-    card.textContent = '';
+    try { items = await list(); } catch (e) { box.hidden = true; return; }
+    const due = dueList(items).slice(0, 3);
+    box.hidden = !due.length;
+    box.textContent = '';
+    for (const x of due) box.appendChild(checkCard(x));
+  }
+  function checkCard (due) {
+    const s = chkState()[due._id] || {};
+    const card = el('div', 'card chg-check' + (s.pin ? ' pinned' : ''));
     const days = Math.max(1, Math.round((Date.now() - due.t) / DAY));
-    card.appendChild(el('div', 'b', '🔍 ' + days + ' day' + (days === 1 ? '' : 's') + ' since you changed your ' + KINDS[due.what][1].toLowerCase().replace(/ \(.*\)/, '') + (due.win && due.win !== 'all day' ? ' (' + due.win + ')' : '')));
+    const head = el('div', 'chg-check-head');
+    head.appendChild(el('div', 'b grow', (s.pin ? '📌 ' : '🔍 ') + days + ' day' + (days === 1 ? '' : 's') + ' since you changed your ' + KINDS[due.what][1].toLowerCase().replace(/ \(.*\)/, '') + (due.win && due.win !== 'all day' ? ' (' + due.win + ')' : '')));
+    const pin = el('button', 'link small', s.pin ? 'Unpin' : '📌 Pin'); pin.type = 'button';
+    pin.setAttribute('aria-label', s.pin ? 'Unpin this check-in' : 'Pin this check-in to Home');
+    pin.addEventListener('click', () => { setChk(due._id, { pin: s.pin ? null : true, done: null }); renderCard(); });
+    head.appendChild(pin);
+    card.appendChild(head);
     card.appendChild(el('p', 'muted small', due.from + ' → ' + due.to + (due.reasons.length ? ' · because: ' + due.reasons.join(', ') : '') + '. Did it help?'));
     const row = el('div', 'tune-btns');
     const see = el('button', 'btn primary slim', 'See before vs after'); see.type = 'button';
     see.addEventListener('click', () => { if (window.CGMHubExplore && window.CGMHubExplore.focusChange) window.CGMHubExplore.focusChange(due); });
-    const ok = el('button', 'btn slim', 'Done'); ok.type = 'button';
-    ok.addEventListener('click', () => { try { localStorage.setItem(DONE_KEY, JSON.stringify(done.concat([due._id]).slice(-100))); } catch (e) { /* ignore */ } card.hidden = true; });
     const why = el('button', 'btn slim', '🔬 Spikes & dips'); why.type = 'button';
     const whyBox = el('div', 'why-evidence'); whyBox.hidden = true;
     why.addEventListener('click', () => { whyBox.hidden = !whyBox.hidden; if (!whyBox.hidden && window.CGMHubWhy) window.CGMHubWhy.renderCompare(whyBox, due); });
-    row.append(see, why, ok); card.appendChild(row); card.appendChild(whyBox);
+    const later = el('button', 'btn slim', '⏰ Remind me later'); later.type = 'button';
+    const laterBox = el('div', 'chips chg-later'); laterBox.hidden = true;
+    for (const [d, t] of [[1, 'Tomorrow'], [3, 'In 3 days'], [7, 'In a week'], [14, 'In 2 weeks']]) {
+      const c = el('button', 'chip', t); c.type = 'button';
+      c.addEventListener('click', () => {
+        const at = new Date(); at.setHours(8, 0, 0, 0); at.setDate(at.getDate() + d);
+        setChk(due._id, { snooze: at.getTime(), pin: null, done: null });
+        if (window.CGMHubHomeSheets && window.CGMHubHomeSheets.toast) window.CGMHubHomeSheets.toast('⏰ I’ll ask again ' + t.toLowerCase());
+        renderCard();
+      });
+      laterBox.appendChild(c);
+    }
+    later.addEventListener('click', () => { laterBox.hidden = !laterBox.hidden; });
+    const ok = el('button', 'btn slim', s.pin ? 'Done (unpin)' : 'Done'); ok.type = 'button';
+    ok.addEventListener('click', () => { setChk(due._id, { done: true, pin: null, snooze: null }); renderCard(); });
+    row.append(see, why, later, ok); card.appendChild(row); card.appendChild(laterBox); card.appendChild(whyBox);
+    return card;
   }
+  // from the Settings history: bring a check-in back to Home
+  function checkInAgain (id) { setChk(id, { done: null, snooze: Date.now(), pin: null }); renderCard(); }
 
   wireLog();
   C.hooks.render.push(() => { renderCard(); });
@@ -264,5 +314,5 @@
   C.hooks.view.push((v) => { if (v === 'settings') render(); check(); });
   document.addEventListener('click', (e) => { if (e.target.closest && e.target.closest('#set-save, .exp-btn, .tune-btns button, #basal-save')) setTimeout(check, 800); }, true);
 
-  window.CGMHubChanges = { list, check, KINDS, describe, openForm };
+  window.CGMHubChanges = { list, check, KINDS, describe, openForm, checkInAgain };
 })();

@@ -10,6 +10,7 @@
 
   // ---------- state (remembered on this phone) ----------
   const KEY = 'cgmhub.ix.v1';
+  let cmpOpen = false; // the B picker is open (otherwise a one-line summary)
   const st = Object.assign({ days: 7, endOff: 0, custom: null, cmp: false, cmpB: 'prev', cmpCustom: null, tab: 'stats' }, (() => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { return {}; } })());
   st.endOff = 0; // always open on "now"
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify({ days: st.days, tab: st.tab, cmp: st.cmp, cmpB: /^change:/.test(st.cmpB) ? 'change' : st.cmpB })); } catch (e) { /* private mode */ } };
@@ -90,7 +91,8 @@
     $('ix-sub').textContent = p.sub;
     $('hist-next').disabled = p.b >= tomorrow();
     const cb = $('ix-cmp-btn'); cb.classList.toggle('on', st.cmp); cb.setAttribute('aria-pressed', String(st.cmp));
-    $('ix-cmp').hidden = !st.cmp;
+    $('ix-cmp').hidden = !st.cmp || !cmpOpen;
+    $('ix-cmp-mini').hidden = !st.cmp || cmpOpen;
     document.querySelectorAll('[data-ixtab]').forEach((b) => { const on = b.dataset.ixtab === st.tab; b.classList.toggle('on', on); b.setAttribute('aria-selected', String(on)); });
     document.querySelectorAll('[data-ixpane]').forEach((x) => { x.hidden = x.dataset.ixpane !== st.tab; });
     $('view-trends').classList.toggle('ix-1d', p.days === 1);
@@ -107,13 +109,15 @@
     for (const [k, t] of opts) {
       const c = el('button', 'chip' + (st.cmpB === k ? ' on' : ''), t); c.type = 'button'; c.setAttribute('aria-pressed', String(st.cmpB === k));
       c.addEventListener('click', () => {
-        if (k === 'custom') { pickRange('Compare with…', st.cmpCustom || rangeB(p.a, p.b), (r) => { st.cmpCustom = r; st.cmpB = 'custom'; changed('cmp'); }); return; }
+        if (k === 'custom') { pickRange('Compare with…', st.cmpCustom || rangeB(p.a, p.b), (r) => { st.cmpCustom = r; st.cmpB = 'custom'; cmpOpen = false; changed('cmp'); }); return; }
         if (/^change:/.test(k)) { const t2 = Number(k.slice(7)); st.days = st.days === 'custom' ? 7 : st.days; st.endOff = 0; if (t2 > Date.now() - st.days * DAY) { /* focus = since the change */ st.custom = [dayStart(t2), tomorrow()]; st.days = 'custom'; } }
-        st.cmpB = k; changed('cmp');
+        st.cmpB = k; cmpOpen = false; changed('cmp');
       });
       box.appendChild(c);
     }
     if (p.cmp) box.appendChild(el('div', 'muted small ix-cmp-sub', 'B: ' + p.cmp.sub));
+    const cur = opts.find(([k]) => k === st.cmpB);
+    $('ix-cmp-mini-t').textContent = (cur && !/^(prev|p7|p14)$/.test(cur[0]) ? cur[1].replace(/^⚙️ /, '') + ' · ' : '') + (p.cmp ? p.cmp.sub : '');
   }
   // a small sheet with two date fields
   function pickRange (title, cur, done) {
@@ -353,7 +357,17 @@
   };
   $('hist-prev').addEventListener('click', () => step(-1));
   $('hist-next').addEventListener('click', () => step(1));
-  $('ix-cmp-btn').addEventListener('click', () => { st.cmp = !st.cmp; changed('cmp'); });
+  $('ix-cmp-btn').addEventListener('click', () => { st.cmp = !st.cmp; cmpOpen = st.cmp; changed('cmp'); });
+  $('ix-cmp-mini').addEventListener('click', () => { cmpOpen = true; paintHeader(); });
+  $('ix-cmp-done').addEventListener('click', () => { cmpOpen = false; paintHeader(); });
+  // scrolled down: shrink the sticky header to the date line + tabs so more of the page fits
+  let mini = false;
+  window.addEventListener('scroll', () => {
+    if ($('view-trends').hidden) return;
+    const y = window.scrollY || document.documentElement.scrollTop;
+    const want = mini ? y > 10 : y > 140;
+    if (want !== mini) { mini = want; $('ix-head').classList.toggle('ix-mini', mini); if (mini && cmpOpen) { cmpOpen = false; paintHeader(); } }
+  }, { passive: true });
   document.querySelectorAll('[data-ixtab]').forEach((b) => b.addEventListener('click', () => { st.tab = b.dataset.ixtab; save(); paintHeader(); if (st.tab === 'stats') render(); notify('tab'); }));
   async function loadChanges () { try { if (window.CGMHubChanges) changes = await window.CGMHubChanges.list(); } catch (e) { changes = []; } }
   C.hooks.view.push((v) => { if (v === 'trends') { loadChanges().then(() => { if (st.cmp) paintHeader(); }); render(); notify('view'); } });
