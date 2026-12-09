@@ -169,6 +169,18 @@
     const res = await fetch(apiUrl('/api/v1/treatments/' + encodeURIComponent(id)), { method: 'DELETE', headers: { Accept: 'application/json' } });
     if (res.status === 401 || res.status === 403) throw new Error(NO_EDIT);
     if (!res.ok) throw new Error('Nightscout error ' + res.status);
+    dropMaskFor(id);
+  }
+  // deleting a sensor-error note (from Today's log, the editor, anywhere) also lifts the mark,
+  // so those readings count again in the chart, stats and Insights
+  function dropMaskFor (nsId) {
+    if (!nsId || typeof masks === 'undefined') return;
+    const m = masks.on.find((x) => x.nsId === nsId) || (() => { const t = treatments.find((x) => x._id === nsId && x.raw && x.raw.maskId); return t ? masks.on.find((x) => x.id === t.raw.maskId) : null; })();
+    if (!m) return;
+    masks.on = masks.on.filter((x) => x !== m);
+    if (!masks.off.includes(m.id)) masks.off.push(m.id);
+    masks.off = masks.off.slice(-200);
+    saveMasks(); applyMasks();
   }
   // make a log row tappable to edit it (edit.js provides the editor)
   function tappable (li, t) {
@@ -292,7 +304,16 @@
         .filter((e) => e.t >= now - 14 * DAY);
     }
     syncMasks(trs);
-    if (long) syncMasks(await apiGet('/api/v1/treatments.json', { 'find[eventType]': 'Note', 'find[created_at][$gte]': new Date(now - 15 * DAY).toISOString(), count: '1000' }).catch(() => []));
+    if (long) {
+      const notes = await apiGet('/api/v1/treatments.json', { 'find[eventType]': 'Note', 'find[created_at][$gte]': new Date(now - 15 * DAY).toISOString(), count: '1000' }).catch(() => null);
+      if (notes) {
+        syncMasks(notes);
+        // a mark whose note was deleted elsewhere (Nightscout, another phone) stops hiding readings here too
+        const live = new Set(notes.filter((r) => r && r.sensorError).map((r) => r._id));
+        const gone = masks.on.filter((m) => m.nsId && !live.has(m.nsId) && m.a >= now - 14 * DAY);
+        if (gone.length) { for (const m of gone) { if (!masks.off.includes(m.id)) masks.off.push(m.id); } masks.on = masks.on.filter((m) => !gone.includes(m)); saveMasks(); }
+      }
+    }
     applyMasks();
     treatments = normTreatments(trs);
     if (long) {
