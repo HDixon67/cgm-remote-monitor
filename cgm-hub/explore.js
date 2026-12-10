@@ -18,7 +18,16 @@
   const step = (e, h) => { const a = h === 1 ? e.pre : e.at[h - 1]; return e.at[h] != null && a != null ? e.at[h] - a : null; };
   const totalD = (e) => (e.endBg != null && e.pre != null ? e.endBg - e.pre : null);
   // realized ISF: the whole drop from start to end ÷ units (needs 2+ clean hours)
-  const dropPerUnit = (e) => (e.units > 0 && e.endBg != null && e.end - e.t >= 2 * HOUR ? (e.pre - e.endBg) / e.units : null);
+  // realized ISF. A correction cut short by a low / low treatment still counts: its drop to the lowest point
+  // (before the sugar) ÷ units is a floor — without the rescue it would have dropped further.
+  const lowCut = (e) => e.kind === 'corr' && e.end < e.t + 4 * HOUR - 5 * MIN && (e.cutTreat || e.lowIn || e.nadir <= 4.2 * C.MGDL_PER_MMOL);
+  function dropInfo (e) {
+    if (!(e.units > 0) || e.pre == null) return null;
+    if (lowCut(e) && e.nadir != null) return { v: (e.pre - Math.min(e.nadir, e.endBg != null ? e.endBg : Infinity)) / e.units, floor: true };
+    if (e.endBg != null && e.end - e.t >= 2 * HOUR) return { v: (e.pre - e.endBg) / e.units, floor: false };
+    return null;
+  }
+  const dropPerUnit = (e) => { const d = dropInfo(e); return d ? d.v : null; };
 
   // every filter group is multi-select; an empty group means "any"
   const TOD = [['night', '🌙 Overnight 0–6'], ['morning', '🌅 Morning 6–11'], ['afternoon', '☀️ Afternoon 11–17'], ['evening', '🌆 Evening 17–22'], ['late', '🌃 Late 22–24']];
@@ -122,7 +131,7 @@
     out.rise = median(list.map((e) => e.peak - e.pre));
     // corrections: how far one unit really dropped you (by 3 h, or the lowest point if it was cut short)
     const per = list.map(dropPerUnit).filter((x) => x != null);
-    out.perUnit = median(per); out.nPer = per.length;
+    out.perUnit = median(per); out.nPer = per.length; out.nFloor = list.filter((e) => { const d = dropInfo(e); return d && d.floor; }).length;
     out.isf = median(list.map((e) => e.isf));
     return out;
   }
@@ -463,7 +472,8 @@
       const V = window.CGMHubVerdicts;
       const perOf = (l, s2) => { const iv = V ? V.isfVerdict(l.map((e) => Object.assign({}, e, { units: e.units || 0, isfSet: e.isf }))) : null; return iv && iv.perU != null ? iv.perU : s2 && s2.perUnit; };
       const per = perOf(list, s), perB = bl && bl.length ? perOf(bl, bs) : null;
-      card.appendChild(el('div', 'ix-big', per != null ? '1 unit drops you ' + amt(per) + ' ' + C.unitLabel() : 'Not enough clean corrections yet'));
+      card.appendChild(el('div', 'ix-big', per != null ? '1 unit drops you ' + (s.nFloor ? '≥ ' : '') + amt(per) + ' ' + C.unitLabel() : 'Not enough clean corrections yet'));
+      if (per != null && s.nFloor) card.appendChild(el('div', 'muted small', '⬇️ Includes ' + s.nFloor + ' correction' + (s.nFloor === 1 ? '' : 's') + ' cut short by a low: they’d have dropped you further, so your real sensitivity may be higher.'));
       if (perB != null) card.appendChild(el('span', 'ix-pill-was', 'B: ' + amt(perB) + ' (' + d.p.cmp.label + ')'));
       strip(card, [['Start', s.pre != null ? C.fmtBG(s.pre) : '–', ''], ['1h', s.d[1] != null ? signed(s.d[1]) : '–', ''], ['2h', s.d[2] != null ? signed(s.d[2]) : '–', ''], ['3h', s.d[3] != null ? signed(s.d[3]) : '–', ''], ['ISF set', s.isf != null ? amt(s.isf) : '–', '']]);
     } else {
@@ -705,6 +715,7 @@
         if (c[0] === 'Date') v = new Date(e.t).toLocaleDateString([], { day: 'numeric', month: 'short' }) + ' ' + new Date(e.t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }).replace(/\s?([ap])\.?m\.?/i, (m, x) => x.toLowerCase());
         else if (c[0] === 'Meal') v = e.kind === 'corr' ? '' : e.slot.charAt(0).toUpperCase() + e.slot.slice(1, 3);
         else if (c[0] === 'Type') v = ICON[e.kind] || '';
+        else if (c[0] === 'Drop / u') { const d = e.kind === 'corr' ? dropInfo(e) : null; v = d ? (d.floor ? '>' : '') + c[2](d.v) : '–'; }
         else { const n = c[1](e); v = n == null ? '–' : c[2](n) + (c[0] === 'End' && e.endH != null ? ' @' + (Math.round(e.endH * 2) / 2) + 'h' : ''); }
         const td = el('td', /^[+−-]/.test(v) ? (v[0] === '+' ? 'up' : 'down') : null, v);
         tr.appendChild(td); cells.push(v);
@@ -723,7 +734,7 @@
         if (c[0] === 'Date') v = label;
         else if (c[0] === 'Meal' || c[0] === 'Type') v = '';
         else if (c[0] === 'Low') { const n = list.filter(isLow).length; v = label === 'Average' ? Math.round((n / list.length) * 100) + '%' : n + '/' + list.length; }
-        else { const n = fn(list.map(c[1])); v = n == null ? '–' : c[2](n); }
+        else { const n = fn(list.map(c[1])); v = n == null ? '–' : (c[0] === 'Drop / u' && list.some((e) => e.kind === 'corr' && lowCut(e) && dropInfo(e)) ? '≥' : '') + c[2](n); }
         tr.appendChild(el('td', null, v)); cells.push(v);
       }
       tf.appendChild(tr); text.push(cells.join('\t'));
@@ -731,7 +742,7 @@
     tbl.appendChild(tf);
     scroller.appendChild(tbl);
     wrap.appendChild(scroller);
-    wrap.appendChild(el('p', 'muted small', '1 h–4 h = the change during that hour (1 h = start → 1 h, 2 h = 1 h → 2 h, 3 h = 2 h → 3 h, 4 h = 3 h → 4 h), in ' + C.unitLabel() + '. Total Δ = the whole change from Start to End. Drop / u = the total drop ÷ units (corrections). – = something else (food or a dose) happened before then, so it isn’t counted. End = your glucose where the event stopped counting (@ hours after). ICR / ISF = the setting in effect then (from 📜 Settings history).' + (kinds.has('corr') && !list.some((e) => e.kind === 'corr' && dropPerUnit(e) != null) ? ' Drop / u is hidden: it needs a correction with 2+ hours before the next food or dose.' : kinds.has('corr') ? ' Drop / u is for corrections only.' : '') + ' Tap a row for its chart. Swipe sideways for more columns.'));
+    wrap.appendChild(el('p', 'muted small', '1 h–4 h = the change during that hour (1 h = start → 1 h, 2 h = 1 h → 2 h, 3 h = 2 h → 3 h, 4 h = 3 h → 4 h), in ' + C.unitLabel() + '. Total Δ = the whole change from Start to End. Drop / u = the total drop ÷ units (corrections). >X.X in Drop / u = cut short by a low or low treatment: that’s the drop to the lowest point ÷ units, a minimum (it would have dropped further without sugar), and it counts in the Average / Median (shown as ≥). – in Drop / u = cut short by food or another dose, so it isn’t counted. – elsewhere = something else (food or a dose) happened before then. End = your glucose where the event stopped counting (@ hours after). ICR / ISF = the setting in effect then (from 📜 Settings history).' + (kinds.has('corr') && !list.some((e) => e.kind === 'corr' && dropPerUnit(e) != null) ? ' Drop / u is hidden: it needs a correction with 2+ hours before the next food or dose.' : kinds.has('corr') ? ' Drop / u is for corrections only.' : '') + ' Tap a row for its chart. Swipe sideways for more columns.'));
     copy.addEventListener('click', async () => {
       const txt = text.join('\n');
       try { await navigator.clipboard.writeText(txt); copy.textContent = '✅ Copied'; }
