@@ -1751,3 +1751,4 @@ div.ix-rank-row { cursor: default; }
 .rp-actions .chip { flex: none; padding: 6px 12px; min-height: 36px; font-size: .88rem; }
 .since-card { margin-top: 12px; }
 .since-pill { flex: 1 1 0; min-width: 0; padding: 6px 10px; font-size: .82rem; white-space: normal; line-height: 1.2; }
+.ix-oc.mid { background: rgba(147, 171, 175, .18); color: var(--ix-muted); }

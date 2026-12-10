@@ -13,6 +13,12 @@
   const amt = (mg) => (C.mmol() ? (mg / C.MGDL_PER_MMOL).toFixed(1) : String(Math.round(mg)));
   const signed = (mg) => (mg == null ? '–' : (mg >= 0 ? '+' : '−') + amt(Math.abs(mg)));
   const HOURS = [1, 2, 3, 4];
+  const ONSET = 45 * MIN;
+  // hour-over-hour change: 1 h = BG@1h − start, 2 h = BG@2h − BG@1h, …
+  const step = (e, h) => { const a = h === 1 ? e.pre : e.at[h - 1]; return e.at[h] != null && a != null ? e.at[h] - a : null; };
+  const totalD = (e) => (e.endBg != null && e.pre != null ? e.endBg - e.pre : null);
+  // realized ISF: the whole drop from start to end ÷ units (needs 2+ clean hours)
+  const dropPerUnit = (e) => (e.units > 0 && e.endBg != null && e.end - e.t >= 2 * HOUR ? (e.pre - e.endBg) / e.units : null);
 
   // every filter group is multi-select; an empty group means "any"
   const TOD = [['night', '🌙 Overnight 0–6'], ['morning', '🌅 Morning 6–11'], ['afternoon', '☀️ Afternoon 11–17'], ['evening', '🌆 Evening 17–22'], ['late', '🌃 Late 22–24']];
@@ -84,11 +90,17 @@
       const wLow = cutTreat ? pts(series, t.t, end + 15 * MIN) : w;
       const lowIn = cutTreat || wLow.some((p) => p.mg < L);
       const peak = Math.max(...w.map((p) => p.mg)), nadir = Math.min(...wLow.map((p) => p.mg));
+      // corrections: rapid insulin needs ~45 min to start working, so a small rise before then isn't a spike
+      const wPost = w.filter((p) => p.t >= t.t + ONSET);
+      const peakPost = wPost.length ? Math.max(...wPost.map((p) => p.mg)) : null;
+      // how far it climbed back up from its lowest point once insulin was working
+      let postRise = 0; { let lo = Infinity; for (const p of wPost) { lo = Math.min(lo, p.mg); postRise = Math.max(postRise, p.mg - lo); } }
+      const lastP = w[w.length - 1];
       const startState = pre < L ? 'low' : pre > H ? 'high' : 'in';
       const kind = type === 'corr' ? 'corr' : type === 'treat' ? 'treat' : !units ? 'food' : startState === 'high' ? 'mealcorr' : 'meal';
       const hr = new Date(t.t).getHours();
       const tod = hr < 6 ? 'night' : hr < 11 ? 'morning' : hr < 17 ? 'afternoon' : hr < 22 ? 'evening' : 'late';
-      out.push({ kind, tod, highIn: peak > H, t: t.t, type, slot: slotOf(t), name: t.notes || (type === 'corr' ? 'Correction' : 'Food'), carbs: t.carbs || 0, units, pre, at, end, lowIn, peak, nadir,
+      out.push({ kind, tod, highIn: kind === 'corr' ? peakPost != null && peakPost > H && peakPost > pre : peak > H, peakPost, postRise, endBg: lastP.mg, endH: (lastP.t - t.t) / HOUR, t: t.t, type, slot: slotOf(t), name: t.notes || (type === 'corr' ? 'Correction' : 'Food'), carbs: t.carbs || 0, units, pre, at, end, lowIn, peak, nadir,
         startState, isf: isfAt(t.t), isfSet: settingAt('isf', t.t), icrSet: settingAt('ratio', t.t), cutBy: next && next.t < t.t + 4 * HOUR ? (next.notes || (next.carbs ? Math.round(next.carbs) + ' g' : next.insulin + ' u')) : '',
         cutTreat,
         stacked: all.some((x) => x !== t && x !== ownBolus && x.insulin > 0 && !C.isBasal(x) && x.t < t.t - 15 * MIN && t.t - x.t < 4 * HOUR) });
@@ -109,7 +121,7 @@
     out.pre = median(list.map((e) => e.pre));
     out.rise = median(list.map((e) => e.peak - e.pre));
     // corrections: how far one unit really dropped you (by 3 h, or the lowest point if it was cut short)
-    const per = list.filter((e) => e.units > 0).map((e) => { const v = e.at[3] != null ? e.at[3] : e.end - e.t >= 2 * HOUR ? e.nadir : null; return v == null ? null : (e.pre - v) / e.units; }).filter((x) => x != null);
+    const per = list.map(dropPerUnit).filter((x) => x != null);
     out.perUnit = median(per); out.nPer = per.length;
     out.isf = median(list.map((e) => e.isf));
     return out;
@@ -332,6 +344,20 @@
   }
   const viewOf = (x) => (x.what === 'basal' ? 'basal' : x.what === 'prebolus' || x.what === 'exercise' ? 'ab' : x.what === 'spikes' || x.what === 'lows' ? 'ranked' : 'table');
   const rise = (e) => e.peak - e.pre;
+  const isLow = (e) => e.lowIn || (e.kind === 'corr' && e.nadir <= 4.2 * C.MGDL_PER_MMOL);
+  // Outcome. Meals: the peak matters (ratio, pre-bolus timing). Corrections: where it lands once insulin works.
+  function outcomeOf (e) {
+    const L = C.toMg(C.S.low), H = C.toMg(C.S.high), NEAR = 4.2 * C.MGDL_PER_MMOL;
+    if (e.kind !== 'corr') return e.lowIn ? ['Went low', 'low'] : rise(e) > 90 ? ['High spike', 'hi2'] : e.highIn ? ['Spike', 'hi'] : ['In range', 'ok'];
+    if (e.lowIn || e.nadir <= NEAR) return ['Low', 'low'];
+    const end = e.endBg;
+    // rose after the onset window, or finished higher than it started
+    const M1 = C.MGDL_PER_MMOL;
+    if ((e.peakPost != null && e.peakPost - e.pre > 1.5 * M1) || (e.postRise || 0) > 2 * M1 || (end != null && end > e.pre + 0.5 * M1)) return ['Rebound', 'hi'];
+    if (end != null && end > H) return e.cutBy && e.end < e.t + 4 * HOUR ? ['Cut short', 'mid'] : ['Under-corrected', 'hi'];
+    if (end != null && end >= L) return ['In target', 'ok'];
+    return ['Cut short', 'mid'];
+  }
   const normName = (s) => String(s || 'Food').replace(/\s*\(.*?\)\s*/g, ' ').replace(/^(\d+(\.\d+)?\s*(g|u)\s*)+/i, '').trim().slice(0, 34) || 'Food';
   const fmtD = (mg) => signed(mg) + ' ' + C.unitLabel();
 
@@ -454,16 +480,16 @@
   function outcomeTable (list) {
     const wrap = el('div', 'ex-tbl-scroll ix-otbl-wrap');
     const t = el('table', 'ex-tbl ix-otbl');
-    const hr = el('tr'); ['Meal / Date', 'Pre-bolus', 'ICR/ISF', 'Peak', '1h', '2h', '3h', 'Outcome'].forEach((h) => hr.appendChild(el('th', null, h)));
+    const hr = el('tr'); ['Meal / Date', 'Pre-bolus', 'ICR/ISF', 'Peak', '1h', '2h', '3h', 'Total Δ', 'Outcome'].forEach((h) => hr.appendChild(el('th', null, h)));
     t.appendChild(el('thead')).appendChild(hr);
     const tb = el('tbody');
     for (const e of list.slice().sort((a2, b2) => b2.t - a2.t).slice(0, 60)) {
       const tr = el('tr', 'tap');
-      const oc = e.lowIn ? ['Went low', 'low'] : rise(e) > 90 ? ['High spike', 'hi2'] : e.highIn ? ['Spike', 'hi'] : ['In range', 'ok'];
+      const oc = outcomeOf(e);
       const cells = [new Date(e.t).toLocaleDateString([], { month: 'short', day: 'numeric' }) + ' · ' + (e.kind === 'corr' ? 'Correction ' + (Math.round(e.units * 10) / 10) + 'u' : normName(e.name) + (e.carbs ? ' (' + Math.round(e.carbs) + 'g)' : '')),
         e.preMin == null ? '–' : e.preMin > 0 ? e.preMin + 'm pre' : e.preMin === 0 ? '0m' : Math.abs(e.preMin) + 'm late',
         e.kind === 'corr' ? (e.isfSet != null ? String(e.isfSet) : '–') : e.icrSet != null ? '1:' + e.icrSet : '–', signed(rise(e)),
-        e.at[1] != null ? signed(e.at[1] - e.pre) : '–', e.at[2] != null ? signed(e.at[2] - e.pre) : '–', e.at[3] != null ? signed(e.at[3] - e.pre) : '–'];
+        signed(step(e, 1)), signed(step(e, 2)), signed(step(e, 3)), signed(totalD(e))];
       cells.forEach((c) => tr.appendChild(el('td', null, c)));
       const td = el('td'); td.appendChild(el('span', 'ix-oc ' + oc[1], oc[0])); tr.appendChild(td);
       tr.addEventListener('click', () => window.CGMHubMini && window.CGMHubMini.open('🔎 ' + e.name, e.t - 30 * MIN, e.t + 4.5 * HOUR, { mark: e.t, cut: e.end < e.t + 4 * HOUR ? e.end : null }));
@@ -473,6 +499,7 @@
     const box = el('div');
     box.appendChild(el('div', 'muted small', 'Swipe for more columns → · tap a row for its curve'));
     box.appendChild(wrap);
+    box.appendChild(el('p', 'muted small', '1h / 2h / 3h = the change during that hour (1h = first hour from the start, 2h = hour 1→2, …), so you can see insulin working hour by hour. Total Δ = start → end. Corrections: a small rise in the first 45 min (before insulin kicks in) doesn’t count as a spike; the outcome is where you land: In target, Under-corrected (still high at the end), Rebound (rose after 45 min or ended above the start) or Low (≤ 4.2 or needed sugar).'));
     return box;
   }
   function treatsView (card, d) {
@@ -631,7 +658,6 @@
 
   // ---------- the table: one row per event + Average / Median ----------
   const mean = (a) => { a = a.filter((x) => x != null && isFinite(x)); return a.length ? a.reduce((s2, x) => s2 + x, 0) / a.length : null; };
-  const dropPerUnit = (e) => { if (!(e.units > 0)) return null; const v = e.at[3] != null ? e.at[3] : e.end - e.t >= 2 * HOUR ? e.nadir : null; return v == null ? null : (e.pre - v) / e.units; };
   function eventTable (list) {
     const f = mode();
     const ICON = { corr: '💧', mealcorr: '🍽️💧', meal: '🍽️', food: '🍪', treat: '🍬' };
@@ -647,14 +673,15 @@
       f.type !== 'treat' ? ['Insulin', (e) => e.units || null, (v) => r1(v) + 'u'] : null,
       [...kinds].some((k) => k === 'meal' || k === 'mealcorr') ? ['ICR', (e) => (e.kind === 'meal' || e.kind === 'mealcorr' ? e.icrSet : null), (v) => '1:' + r1(v)] : null,
       [...kinds].some((k) => k === 'corr' || k === 'mealcorr') ? ['ISF', (e) => (e.kind === 'corr' || e.kind === 'mealcorr' ? e.isfSet : null), (v) => String(r1(v))] : null,
-      ['1 h', (e) => (e.at[1] != null ? e.at[1] - e.pre : null), signed],
-      ['2 h', (e) => (e.at[2] != null ? e.at[2] - e.pre : null), signed],
-      ['3 h', (e) => (e.at[3] != null ? e.at[3] - e.pre : null), signed],
-      ['4 h', (e) => (e.at[4] != null ? e.at[4] - e.pre : null), signed],
+      ['1 h', (e) => step(e, 1), signed],
+      ['2 h', (e) => step(e, 2), signed],
+      ['3 h', (e) => step(e, 3), signed],
+      ['4 h', (e) => step(e, 4), signed],
+      ['Total Δ', totalD, signed],
       ['End', (e) => e.endBg, (v) => C.fmtBG(v)],
       f.type !== 'corr' ? ['Peak', (e) => e.peak - e.pre, signed] : null,
-      list.some((e) => e.kind === 'corr' && dropPerUnit(e) != null) ? ['Drop / u', (e) => (e.kind === 'corr' ? dropPerUnit(e) : null), (v) => amt(v)] : null,
-      ['Low', (e) => (e.lowIn ? 1 : 0), (v) => (v ? '⬇️' : '–')],
+      list.some((e) => e.kind === 'corr' && dropPerUnit(e) != null) ? ['Drop / u', (e) => (e.kind === 'corr' ? dropPerUnit(e) : null), (v) => (v < 0 ? '−' : '') + amt(Math.abs(v))] : null,
+      ['Low', (e) => (isLow(e) ? 1 : 0), (v) => (v ? '⬇️' : '–')],
     ].filter(Boolean);
     const rows = list.slice().sort((a, b) => b.t - a.t).slice(0, 120);
     const wrap = el('div', 'ex-tbl-wrap');
@@ -671,7 +698,7 @@
     const tb = el('tbody');
     const text = [cols.map((c) => c[0]).join('\t')];
     for (const e of rows) {
-      const tr = el('tr', 'tap' + (e.lowIn ? ' low' : ''));
+      const tr = el('tr', 'tap' + (isLow(e) ? ' low' : ''));
       const cells = [];
       for (const c of cols) {
         let v;
@@ -695,7 +722,7 @@
         let v;
         if (c[0] === 'Date') v = label;
         else if (c[0] === 'Meal' || c[0] === 'Type') v = '';
-        else if (c[0] === 'Low') { const n = list.filter((e) => e.lowIn).length; v = label === 'Average' ? Math.round((n / list.length) * 100) + '%' : n + '/' + list.length; }
+        else if (c[0] === 'Low') { const n = list.filter(isLow).length; v = label === 'Average' ? Math.round((n / list.length) * 100) + '%' : n + '/' + list.length; }
         else { const n = fn(list.map(c[1])); v = n == null ? '–' : c[2](n); }
         tr.appendChild(el('td', null, v)); cells.push(v);
       }
@@ -704,7 +731,7 @@
     tbl.appendChild(tf);
     scroller.appendChild(tbl);
     wrap.appendChild(scroller);
-    wrap.appendChild(el('p', 'muted small', 'Changes are from the start, in ' + C.unitLabel() + '. – = something else (food or a dose) happened before then, so it isn’t counted. End = your glucose where the event stopped counting (@ hours after). ICR / ISF = the setting in effect then (from 📜 Settings history).' + (kinds.has('corr') && !list.some((e) => e.kind === 'corr' && dropPerUnit(e) != null) ? ' Drop / u is hidden: it needs a correction with 2+ hours before the next food or dose.' : kinds.has('corr') ? ' Drop / u is for corrections only.' : '') + ' Tap a row for its chart. Swipe sideways for more columns.'));
+    wrap.appendChild(el('p', 'muted small', '1 h–4 h = the change during that hour (1 h = start → 1 h, 2 h = 1 h → 2 h, 3 h = 2 h → 3 h, 4 h = 3 h → 4 h), in ' + C.unitLabel() + '. Total Δ = the whole change from Start to End. Drop / u = the total drop ÷ units (corrections). – = something else (food or a dose) happened before then, so it isn’t counted. End = your glucose where the event stopped counting (@ hours after). ICR / ISF = the setting in effect then (from 📜 Settings history).' + (kinds.has('corr') && !list.some((e) => e.kind === 'corr' && dropPerUnit(e) != null) ? ' Drop / u is hidden: it needs a correction with 2+ hours before the next food or dose.' : kinds.has('corr') ? ' Drop / u is for corrections only.' : '') + ' Tap a row for its chart. Swipe sideways for more columns.'));
     copy.addEventListener('click', async () => {
       const txt = text.join('\n');
       try { await navigator.clipboard.writeText(txt); copy.textContent = '✅ Copied'; }
