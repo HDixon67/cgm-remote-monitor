@@ -35,6 +35,7 @@
         <span class="ab-i" aria-hidden="true">ⓘ</span><span class="ab-t" id="forecast-text"></span><span class="ab-go" aria-hidden="true">›</span>
       </button>
       <div class="med-miss" id="med-miss" hidden aria-live="polite"></div>
+      <button class="coach-open" id="coach-open" type="button"><span class="co-ic" aria-hidden="true">💬</span><span class="grow"><b>Ask your coach</b><span class="muted small">What now? · Food photo · Any question</span></span><span aria-hidden="true">›</span></button>
 
       <div class="chart-card">
         <div class="chart-head">
@@ -724,6 +725,26 @@
             <div class="notice" id="fdc-msg" hidden></div>
           </div>
         </details>
+        <details class="set-sec" open>
+          <summary class="set-sec-h"><span class="set-ic" aria-hidden="true">💬</span><h2>Claude coach</h2><span class="set-chev" aria-hidden="true"></span></summary>
+          <div class="set-sec-b">
+            <p class="muted small">Chat with Claude about your numbers, and snap food for a carb estimate. Uses your own Anthropic API key, billed by Anthropic from your prepaid credit.</p>
+            <ol class="small">
+              <li>At <a href="https://console.anthropic.com" target="_blank" rel="noopener">console.anthropic.com</a>: Billing → add credit, then API keys → Create key.</li>
+              <li>Paste the key here and tap Save. It’s stored on this phone only.</li>
+            </ol>
+            <label class="field"><span>Claude API key</span><input type="password" id="set-claude" autocomplete="off" placeholder="sk-ant-…"></label>
+            <label class="field"><span>Model</span>
+              <select id="set-coach-model">
+                <option value="haiku">Haiku 5.5: fastest, about 0.1¢ a message</option>
+                <option value="sonnet">Sonnet 5.5: smarter, about 1–2¢ a message</option>
+                <option value="opus">Opus 5.5: smartest, about 3–5¢ a message</option>
+              </select></label>
+            <p class="muted small">When you chat, your question plus a summary of your last 24 h of readings, 48 h of logs and your settings go to Anthropic to get an answer. The coach never gives insulin doses.</p>
+            <button class="btn primary" id="set-claude-save" type="button">💾 Save &amp; test</button>
+            <div class="notice" id="coach-msg" hidden></div>
+          </div>
+        </details>
         <details class="set-sec">
           <summary class="set-sec-h"><span class="set-ic" aria-hidden="true">📥</span><h2>Import Libre history</h2><span class="set-chev" aria-hidden="true"></span></summary>
           <div class="set-sec-b">
@@ -920,6 +941,26 @@
     <button data-goto="settings"><span aria-hidden="true">⚙️</span>Settings</button>
   </nav>
 
+  <div class="modal" id="coach-modal" hidden role="dialog" aria-modal="true" aria-label="Coach chat">
+    <div class="modal-card co-card">
+      <div class="card-head"><h2>💬 Coach</h2><span class="grow"></span><button class="link" id="co-new" type="button">New chat</button><button class="link" id="co-close" type="button">Close</button></div>
+      <div class="co-log" id="co-log" aria-live="polite"></div>
+      <div class="co-chips">
+        <button type="button" class="chip" data-ask="What now? Give me one clear next step based on my numbers right now.">🧭 What now?</button>
+        <button type="button" class="chip" data-ask="How is today going so far? Keep it to 3 lines.">📅 How’s today?</button>
+        <button type="button" class="chip" data-ask="Suggest a good snack for right now, based on my numbers.">🍎 Snack idea</button>
+        <button type="button" class="chip" id="co-photo">📷 Food photo</button>
+      </div>
+      <div class="co-attach" id="co-attach" hidden></div>
+      <form class="co-form" id="co-form">
+        <textarea id="co-input" rows="1" placeholder="Ask anything…" aria-label="Your message"></textarea>
+        <button class="btn primary slim" id="co-send" type="submit">Send</button>
+      </form>
+      <input type="file" id="co-file" accept="image/*" hidden>
+      <p class="muted small co-foot">Coach can be wrong. It never gives insulin doses: use the calculator.</p>
+    </div>
+  </div>
+
   <div class="modal" id="scanner" hidden role="dialog" aria-modal="true" aria-label="Scan a barcode">
     <div class="modal-card">
       <div class="card-head"><h2>📷 Scan a barcode</h2><button class="link" id="scan-close" type="button">Close</button></div>
@@ -992,5 +1033,6 @@
   <script src="when.js"></script>
   <script src="visits.js"></script>
   <script src="label.js"></script>
+  <script src="coach.js"></script>
 </body>
 </html>

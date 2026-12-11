@@ -14,9 +14,9 @@ Add with "park this: …". Ask "what's in the parking lot?" anytime.
 ### Claude API features (picked Dec 2026)
 One Anthropic API key covers all of these. Haiku keeps it about $2/month or less. Rule: Claude never gives insulin doses; the bolus calculator always does, and Heidi likes watching it fill in.
 
-- [ ] **Coach chat** — ask questions, get suggestions on eating and management, using your own data. Food photos and "what now" can live inside it.
-- [ ] **Plate photo → nutrition** — estimate carbs/macros from a photo of food (no label needed); you confirm, then it fills the bolus calculator.
-- [ ] **"What now?" button** — one clear next step from your current numbers.
+- [x] **Coach chat** (built Dec 2026, with 🧭 What now?, 📷 food photo and snack-idea buttons) — ask questions, get suggestions on eating and management, using your own data. Food photos and "what now" can live inside it.
+- [ ] **Plate photo → nutrition** — estimate carbs/macros from a photo of food (no label needed); you confirm, then it fills the bolus calculator. *(Photo estimate works in the coach; still to do: one tap to fill the calculator.)*
+- [ ] **"What now?" button** — one clear next step from your current numbers. *(In the coach now; still to do: a button right on Home.)*
 - [ ] **Living morning brief** — the brief/story becomes a 3-line recap that updates through the day as new insights come in.
 - [ ] **Forgot-to-log catcher** — notices a rise with no meal logged and asks "Did you eat?"; quick reply logs it.
 - Skipped for now: one-sentence logging (prefers the calculator flow).
