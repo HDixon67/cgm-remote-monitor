@@ -224,6 +224,7 @@
                 <button class="btn primary slim" id="food-go">Search</button>
                 <button class="btn slim" id="scan-open" type="button" aria-label="Scan a barcode">📷</button>
               </form>
+              <button class="label-snap" id="label-open" type="button">🧾 No barcode? Snap the nutrition label</button>
               <ul class="food-results" id="food-results"></ul>
               <div class="qa" id="qa">
                 <div class="qa-seg" id="qa-seg" role="tablist" aria-label="Quick add">
@@ -928,6 +929,7 @@
         <input type="text" inputmode="numeric" id="scan-code" placeholder="or type the barcode numbers" autocomplete="off">
         <button class="btn primary slim">Look up</button>
       </form>
+      <button class="btn slim label-alt" id="scan-label" type="button">🧾 No barcode? Read the nutrition label instead</button>
     </div>
   </div>
 
@@ -988,5 +990,6 @@
   <script src="homesheets.js"></script>
   <script src="when.js"></script>
   <script src="visits.js"></script>
+  <script src="label.js"></script>
 </body>
 </html>

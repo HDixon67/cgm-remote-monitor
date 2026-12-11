@@ -298,7 +298,7 @@
   C.hooks.beforeLogSave.push((t) => { if (t.carbs || t.insulin) t.mealGroup = mealGroup || autoGroup(); });
   C.hooks.logSaved.push(() => { mealGroup = null; basket = []; addOpen = false; renderBasket(); renderGroups(); });
 
-  // Food search: USDA FoodData Central (Open Food Facts' word search no longer works from web apps).
+  // Food search: USDA FoodData Central + Open Food Facts (newer search, with the classic search as a backup).
   // Values in search results are per 100 g. A free personal key (Settings) avoids the tiny shared DEMO_KEY limit.
   const titleCase = (s) => String(s || '').toLowerCase().replace(/(^|[\s,(/-])\S/g, (m) => m.toUpperCase());
   function fdcFood (f) {
@@ -334,7 +334,11 @@
     const url = 'https://api.nal.usda.gov/fdc/v1/foods/search?' + new URLSearchParams({
       api_key: key, query: words.join(' '), pageSize: '25', dataType: 'Foundation,SR Legacy,Survey (FNDDS),Branded',
     });
-    const res = await fetch(url);
+    let res;
+    try { res = await fetchT(url); } catch (e) {
+      await new Promise((r) => setTimeout(r, 800)); // one quiet retry for a flaky connection
+      try { res = await fetchT(url); } catch (e2) { throw new Error('USDA didn’t answer' + (e2.name === 'AbortError' ? ' in time' : '') + '. Results below are from Open Food Facts only.'); }
+    }
     if (res.status === 400 && !retry && words.length > 3) return searchUsda(q, true);
     if (res.status === 400) return []; // USDA couldn't parse it: Open Food Facts results still show
     if (res.status === 429 || res.status === 403) {
@@ -346,12 +350,26 @@
     const data = await res.json();
     return (data.foods || []).map(fdcFood).filter(Boolean).map((f) => Object.assign(f, { src: 'USDA' }));
   }
+  // fetch with a time limit: a database that hangs shouldn't freeze the search
+  async function fetchT (url, ms) {
+    const ctl = typeof AbortController === 'function' ? new AbortController() : null;
+    const t = ctl ? setTimeout(() => ctl.abort(), ms || 12000) : null;
+    try { return await fetch(url, ctl ? { signal: ctl.signal } : undefined); } finally { clearTimeout(t); }
+  }
+  const OFF_FIELDS = 'code,product_name,brands,nutriments,serving_size,serving_quantity';
   async function searchOff (q) {
-    const url = 'https://search.openfoodfacts.org/search?' + new URLSearchParams({ q, page_size: '25', langs: 'en', fields: 'code,product_name,brands,nutriments,serving_size,serving_quantity' });
-    const res = await fetch(url);
+    // the newer search service first; if it's down or slow, Open Food Facts' classic search
+    try {
+      const res = await fetchT('https://search.openfoodfacts.org/search?' + new URLSearchParams({ q, page_size: '25', langs: 'en', fields: OFF_FIELDS }), 9000);
+      if (res.ok) { const data = await res.json(); return (data.hits || []).map(offFood).filter(Boolean); }
+    } catch (e) { /* try the classic search */ }
+    let res;
+    try {
+      res = await fetchT('https://world.openfoodfacts.org/cgi/search.pl?' + new URLSearchParams({ search_terms: q, search_simple: '1', action: 'process', json: '1', page_size: '25', fields: OFF_FIELDS }), 15000);
+    } catch (e) { throw new Error('Open Food Facts didn’t answer' + (e.name === 'AbortError' ? ' in time' : '') + '. Results below are from USDA only.'); }
     if (!res.ok) throw new Error('Open Food Facts is having trouble (' + res.status + ').');
     const data = await res.json();
-    return (data.hits || []).map(offFood).filter(Boolean);
+    return (data.products || []).map(offFood).filter(Boolean);
   }
   // your own foods: anything you've added before (recent or typed by hand) and saved meals
   const words = (q) => String(q).toLowerCase().split(/[^a-z0-9%]+/).filter((w) => w.length > 1);
@@ -425,7 +443,7 @@
     if (brands.length) { ul.appendChild(el('li', 'res-head', '🏷️ Brands')); brands.slice(0, 16).forEach((f) => ul.appendChild(resultRow(f))); }
     const errs = [us, off].filter((r) => r.status === 'rejected').map((r) => r.reason && r.reason.message).filter(Boolean);
     if (!plain.length && !brands.length) {
-      ul.appendChild(el('li', 'muted', errs.length === 2 ? 'Couldn’t reach the food databases. Check your connection, or add it under ✍️ Type.' : 'No matches with carb info. Try simpler words (e.g. “tortilla”), 📷 scan the barcode, or add it under ✍️ Type (it’s saved to ⭐ Yours for next time).'));
+      ul.appendChild(el('li', 'muted', errs.length === 2 ? 'Couldn’t reach the food databases. Check your connection, 🧾 snap the nutrition label, or add it under ✍️ Type.' : 'No matches with carb info. Try simpler words (e.g. “tortilla”), 📷 scan the barcode, 🧾 snap the nutrition label (great for restaurants), or add it under ✍️ Type.'));
     } else {
       ul.appendChild(el('li', 'muted small', 'Sources: USDA FoodData Central and Open Food Facts (OFF). Check the grams match what you ate.'));
     }
@@ -963,5 +981,5 @@
   renderRecents();
   $('set-fdc').value = C.S.fdcKey || '';
   $('set-fdc-save').addEventListener('click', () => { C.S.fdcKey = $('set-fdc').value.trim(); C.saveSettings(); C.showMsg('fdc-msg', C.S.fdcKey ? '✅ Saved. Food search will use your key.' : 'Cleared. Using the shared key.', 'ok'); });
-  window.CGMHubFeatures = { openScanner, favs, useFav, qaRow, qaTab, saveMeal, mealFromLog, renderGroups, setMealGroup, showLogTab, cycleModel, phaseAt, renderPeriodPanel, phaseName };
+  window.CGMHubFeatures = { addFood: addToBasket, openScanner, favs, useFav, qaRow, qaTab, saveMeal, mealFromLog, renderGroups, setMealGroup, showLogTab, cycleModel, phaseAt, renderPeriodPanel, phaseName };
 })();

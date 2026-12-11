@@ -35,7 +35,9 @@ It runs only in your browser. Your data stays in Nightscout; your token and sett
 
 ## Food search
 
-Word search uses **USDA FoodData Central** (Open Food Facts' word search no longer allows web apps). Add a free key in Settings → 🍎 Food search (the shared DEMO_KEY allows only a few searches an hour). Barcode scans still use Open Food Facts. Foods you log appear as 🕘 Recent chips.
+Word search uses **USDA FoodData Central** and **Open Food Facts** (its newer search, with the classic search as a backup when it's down). Each has a time limit, so one slow database doesn't hold up the other. Add a free USDA key in Settings → 🍎 Food search (the shared DEMO_KEY allows only a few searches an hour). Barcode scans use Open Food Facts. Foods you log appear as 🕘 Recent chips.
+
+🧾 **No barcode? Snap the nutrition label.** For restaurant and fast food (or anything search misses), take a photo or screenshot of the nutrition facts. The phone reads it with [Tesseract.js](https://github.com/naptha/tesseract.js) (free; the photo isn't uploaded anywhere; the first use downloads the ~6 MB reader from cdn.jsdelivr.net, then it's cached). You check the numbers (yellow = not found or not sure, e.g. when "36 g" was read as "369", or the calories don't add up), then add it to the meal. It's saved to ⭐ Yours so search finds it next time.
 
 ## Portions, net carbs and nutrition
 
