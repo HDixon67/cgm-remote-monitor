@@ -8,6 +8,7 @@ Add with "park this: …". Ask "what's in the parking lot?" anytime.
 - [ ] **AI label reader backup** — use the Claude API (Haiku) when the on-device photo reading struggles. Needs an Anthropic API key (Claude Console, prepaid). About $0.0003 per scan.
 - [ ] **Explore: 3.6 vs 2.9** — headline and table show different numbers. Pick one: lowest point (recommended), end value, or show both.
 - [ ] **Relabel the top strip "by 1h…"** — wording is unclear.
+- [ ] **"I've already eaten this" option for bolusing** — log food after the fact: set the time you ate, and choose insulin time as "now" or adjust it too. Should then calculate the bolus with that in mind (food already absorbing).
 - [ ] **Nightscout read token** — lets Claude check your readings directly (it currently gets "401 not allowed").
 
 ## Watch
