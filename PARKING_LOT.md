@@ -5,11 +5,21 @@ Add with "park this: …". Ask "what's in the parking lot?" anytime.
 
 ## Parked
 
-- [ ] **AI label reader backup** — use the Claude API (Haiku) when the on-device photo reading struggles. Needs an Anthropic API key (Claude Console, prepaid). About $0.0003 per scan.
+- [ ] **AI label reader backup** (fits under Plate photo below) — use the Claude API (Haiku) when the on-device photo reading struggles. Needs an Anthropic API key (Claude Console, prepaid). About $0.0003 per scan.
 - [ ] **Explore: 3.6 vs 2.9** — headline and table show different numbers. Pick one: lowest point (recommended), end value, or show both.
 - [ ] **Relabel the top strip "by 1h…"** — wording is unclear.
 - [ ] **"I've already eaten this" option for bolusing** — log food after the fact: set the time you ate, and choose insulin time as "now" or adjust it too. Should then calculate the bolus with that in mind (food already absorbing).
 - [ ] **xDrip+ reads the G7 directly** — instead of copying the Dexcom app's notification (which adds stale extra readings). Check it works alongside the Dexcom app first. CGM Hub already smooths the arrows either way.
+
+### Claude API features (picked Dec 2026)
+One Anthropic API key covers all of these. Haiku keeps it about $2/month or less. Rule: Claude never gives insulin doses; the bolus calculator always does, and Heidi likes watching it fill in.
+
+- [ ] **Coach chat** — ask questions, get suggestions on eating and management, using your own data. Food photos and "what now" can live inside it.
+- [ ] **Plate photo → nutrition** — estimate carbs/macros from a photo of food (no label needed); you confirm, then it fills the bolus calculator.
+- [ ] **"What now?" button** — one clear next step from your current numbers.
+- [ ] **Living morning brief** — the brief/story becomes a 3-line recap that updates through the day as new insights come in.
+- [ ] **Forgot-to-log catcher** — notices a rise with no meal logged and asks "Did you eat?"; quick reply logs it.
+- Skipped for now: one-sentence logging (prefers the calculator flow).
 
 ## Watch
 
