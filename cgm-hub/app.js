@@ -200,11 +200,13 @@
     return keepMasked || !masks.on.length ? out : out.filter((e) => !isMasked(e.t));
   }
   function normAll (arr) {
-    return arr
+    const out = arr
       .filter((e) => typeof e.sgv === 'number' && e.sgv >= 20 && typeof e.date === 'number')
       .map((e) => ({ t: e.date, mg: e.sgv, dir: e.direction }))
       .sort((a, b) => b.t - a.t)
       .filter((e, i, a) => i === 0 || e.t !== a[i - 1].t);
+    // arrows from the readings themselves (uploader arrows can flip on re-saved copies)
+    return window.CGMHubTrend ? window.CGMHubTrend.recompute(out) : out;
   }
   function treatmentTime (t) {
     if (typeof t.mills === 'number') return t.mills;
@@ -417,12 +419,14 @@
   function ar2Forecast () {
     const cur = entries[0];
     if (!cur || Date.now() - cur.t > STALE_MIN * MIN) return [];
-    // find a reading ~5 minutes earlier
-    let prev = null;
-    for (const e of entries) {
-      const d = (cur.t - e.t) / MIN;
-      if (d >= 4 && d <= 7) { prev = e; break; }
-      if (d > 7) break;
+    // a point ~5 minutes earlier: from the smoothed trend when there is one, else the reading
+    let prev = cur.rate != null ? { mg: Math.max(39, cur.mg - cur.rate * 5) } : null;
+    if (!prev) {
+      for (const e of entries) {
+        const d = (cur.t - e.t) / MIN;
+        if (d >= 4 && d <= 7) { prev = e; break; }
+        if (d > 7) break;
+      }
     }
     if (!prev) return [];
     const AR = [-0.723, 1.716], REF = 140;
@@ -439,6 +443,7 @@
   function deltaMg () {
     const cur = entries[0];
     if (!cur) return null;
+    if (cur.rate != null) return cur.rate * 5; // smoothed trend, per 5 minutes
     for (const e of entries) {
       const d = (cur.t - e.t) / MIN;
       if (d >= 4 && d <= 7) return (cur.mg - e.mg) * (5 / d); // per 5 minutes
