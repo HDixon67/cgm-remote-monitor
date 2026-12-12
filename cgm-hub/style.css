@@ -1858,3 +1858,25 @@ div.ix-rank-row { cursor: default; }
 /* Settings → Look */
 .gq-look { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 12px 14px; margin-bottom: 12px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; }
 .gq-look .grow { flex: 1; font-weight: 600; }
+
+/* Glyco Quest: "What now?" sheet behind the buddy */
+.buddy-quest { align-self: flex-start; margin-top: 4px; padding: 2px 8px; border-radius: 999px; font-size: .74rem; font-weight: 700; background: color-mix(in srgb, var(--bd) 14%, transparent); color: var(--bd); }
+.wn-head { display: flex; align-items: center; gap: 10px; margin: 4px 0 10px; }
+.wn-head img { width: 64px; height: 64px; flex: none; object-fit: contain; }
+.wn-say { flex: 1; padding: 8px 12px; border-radius: 14px; background: color-mix(in srgb, var(--gq-lumi) 10%, var(--card)); line-height: 1.35; }
+.wn-head.spike .wn-say { background: color-mix(in srgb, var(--gq-spike) 14%, var(--card)); }
+.wn-head.dip .wn-say { background: color-mix(in srgb, var(--gq-dip) 12%, var(--card)); }
+.wn-quest { margin: 10px 0; padding: 10px 12px; border-radius: 14px; border: 1px solid color-mix(in srgb, var(--gq-gold) 45%, transparent); background: color-mix(in srgb, var(--gq-gold) 7%, var(--card)); }
+.wn-qhead { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 4px; }
+.wn-item { display: flex; gap: 10px; align-items: flex-start; padding: 7px 0; cursor: pointer; line-height: 1.35; }
+.wn-item + .wn-item { border-top: 1px solid color-mix(in srgb, var(--muted) 18%, transparent); }
+.wn-item input { width: 20px; height: 20px; flex: none; margin: 0; accent-color: var(--gq-lumi); }
+.wn-item.done span { text-decoration: line-through; opacity: .6; }
+.wn-chat { margin-top: 12px; }
+.cal-mark { flex: none; width: 30px; height: 30px; border-radius: 50%; border: 1px solid var(--line); background: var(--card); color: var(--text-2); font: inherit; font-size: .9rem; cursor: pointer; align-self: center; }
+.cal-mark.cal-done { color: var(--gq-lumi); border-color: color-mix(in srgb, var(--gq-lumi) 50%, transparent); }
+.cal-mark:active { transform: scale(.92); }
+.cal-gone { margin-top: 6px; }
+.cal-gone summary { cursor: pointer; padding: 4px 0; }
+.cal-marked .grow { text-decoration: line-through; opacity: .6; }
+.cal-marked.skip .grow { text-decoration: none; font-style: italic; }

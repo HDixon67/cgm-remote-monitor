@@ -16,7 +16,7 @@ One Anthropic API key covers all of these. Haiku keeps it about $2/month or less
 
 - [x] **Coach chat** (built Dec 2026, with 🧭 What now?, 📷 food photo and snack-idea buttons) — ask questions, get suggestions on eating and management, using your own data. Food photos and "what now" can live inside it.
 - [x] **Plate photo → nutrition** — estimate carbs/macros from a photo of food (no label needed); you confirm, then it fills the bolus calculator. *(Done Dec 2026: one tap adds the foods to Food & Bolus, matching your saved foods/brands first.)*
-- [ ] **"What now?" button** — one clear next step from your current numbers. *(In the coach now; still to do: a button right on Home.)*
+- [x] **"What now?" button** — tap Spike / Dip on Home: tips as a mini-quest checklist, knows about a recent correction or treat, chat prompts.
 - [ ] **Living morning brief** — the brief/story becomes a 3-line recap that updates through the day as new insights come in.
 - [ ] **Forgot-to-log catcher** — notices a rise with no meal logged and asks "Did you eat?"; quick reply logs it.
 - Skipped for now: one-sentence logging (prefers the calculator flow).
@@ -24,6 +24,8 @@ One Anthropic API key covers all of these. Haiku keeps it about $2/month or less
 ### Glyco Quest (rebrand, Dec 2026)
 - [x] New name, white look, Lumi as the coach, Spike & Dip talking on Home (PR #67)
 - [x] **Lumi sees ALL your data** — looks up nutrients (lowest vs targets), meals, glucose by time of day, lows, sleep/steps, mood, meds, cycle, settings history and visits, up to 90 days.
+- [x] Calendar events: ✓ done / ✕ ignore.
+- [ ] **Revamp the Quests tab** with Lumi as the buddy (replace the pet). Needs new art.
 - [ ] Use the spare art: full-body Spike & Dip (e.g. Journey / Quests), and the trio on a welcome screen.
 - [ ] Android app: install the new build so the name and Lumi icon show on your phone.
 
