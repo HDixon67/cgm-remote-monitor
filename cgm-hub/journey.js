@@ -411,6 +411,14 @@
     W.bust(); delete labSel[sw.id]; delete labMore[sw.id];
     checkChapters(); save(); Gm.render();
   }
+  // for Lumi's "tag this spike" card in the chat
+  function latestSwing (kind) { return swings().find((s) => s.kind === kind) || null; }
+  async function tagLatest (kind, picks) {
+    const sw = latestSwing(kind); const W = Wh();
+    if (!sw || !W) return false;
+    await logSwing(sw, picks || [], W.liveContext(sw));
+    return true;
+  }
   function nearMg (t) { let best = null; for (const e of C.entries) { const d = Math.abs(e.t - t); if (d <= 10 * MIN && (!best || d < Math.abs(best.t - t))) best = e; } return best; }
   function threeHour () {
     const now = Date.now();
@@ -609,5 +617,5 @@
     refresh(false);
   }
   C.hooks.view.push((v) => { if (v === 'game') refresh(false); });
-  window.CGMHubJourney = { render, renderBoss, scoreBoss, awardsFor, stage, refresh, suggestions, CH, get state () { return J; }, _ingest: ingest, _check: checkChapters };
+  window.CGMHubJourney = { latestSwing, tagLatest, render, renderBoss, scoreBoss, awardsFor, stage, refresh, suggestions, CH, get state () { return J; }, _ingest: ingest, _check: checkChapters };
 })();
