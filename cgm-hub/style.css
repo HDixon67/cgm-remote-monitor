@@ -1778,7 +1778,9 @@ div.ix-rank-row { cursor: default; }
 .coach-open .co-ic { font-size: 1.5rem; }
 .coach-open .grow { display: flex; flex-direction: column; flex: 1; min-width: 0; }
 #coach-modal { z-index: 42; align-items: stretch; }
-.co-card { display: flex; flex-direction: column; max-height: calc(100vh - 32px); height: calc(100vh - 32px); }
+.co-card { display: flex; flex-direction: column; max-height: 100%; min-height: 0; }
+#coach-modal { padding: 12px 12px max(12px, env(safe-area-inset-bottom)); }
+.co-log { min-height: 60px; }
 .co-card .card-head { display: flex; align-items: center; gap: 12px; }
 .co-card .card-head .grow { flex: 1; }
 .co-log { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding: 4px 0 8px; }
