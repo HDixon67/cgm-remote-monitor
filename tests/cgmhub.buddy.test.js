@@ -31,9 +31,9 @@ describe('Glyco Quest buddy', function () {
   });
   it('back in range after a high or low: the villain waves bye', function () {
     const afterHigh = [{ t: now, mg: 150 }, { t: now - 20 * MIN, mg: 200 }];
-    assert.strictEqual(B.pick(base({ recent: afterHigh })).img, 'spike-tamed');
+    assert.strictEqual(B.pick(base({ recent: afterHigh })).img, 'spike-calm');
     const afterLow = [{ t: now, mg: 90 }, { t: now - 30 * MIN, mg: 60 }];
-    assert.strictEqual(B.pick(base({ recent: afterLow })).img, 'dip-tamed');
+    assert.strictEqual(B.pick(base({ recent: afterLow })).img, 'dip-cozy');
   });
   it('Lumi cheers a 3 h+ streak, sleeps at night, warns on fast drops', function () {
     const c = B.pick(base({ recent: steady(5) }));
@@ -44,7 +44,7 @@ describe('Glyco Quest buddy', function () {
   });
   it('every picture it can choose exists', function () {
     const fs = require('fs'), path = require('path');
-    const imgs = ['dip-face', 'dip-urgent', 'dip-wave', 'dip-tamed', 'spike-face', 'spike-panic', 'spike-wave', 'spike-tamed', 'lumi', 'lumi-face', 'lumi-cheer', 'lumi-sleepy', 'lumi-alert'];
+    const imgs = ['dip-face', 'dip-urgent', 'dip-wave', 'dip-tamed', 'spike-face', 'spike-panic', 'spike-wave', 'spike-tamed', 'lumi', 'lumi-face', 'lumi-cheer', 'lumi-sleepy', 'lumi-alert', 'dip-dizzy', 'dip-cozy', 'spike-calm', 'spike-shock'];
     for (const i of imgs) assert.ok(fs.existsSync(path.join(__dirname, '../cgm-hub/img', i + '.webp')), i);
   });
   it('Spike knows you already corrected (no stacking)', function () {
