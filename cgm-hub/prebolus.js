@@ -36,7 +36,7 @@
     if (sel) {
       const when = $('log-time').value ? new Date($('log-time').value) : new Date();
       const eat = new Date(when.getTime() + sel * MIN);
-      box.appendChild(el('p', 'muted small eat-info', `💉 Insulin is logged now, 🍽️ food at ${C.clockTime(eat)}. ⏲️ A ${sel}-minute timer starts ${Timer ? 'in your Clock app' : 'in CGM Hub'} when you save.`));
+      box.appendChild(el('p', 'muted small eat-info', `💉 Insulin is logged now, 🍽️ food at ${C.clockTime(eat)}. ⏲️ A ${sel}-minute timer starts ${Timer ? 'in your Clock app' : 'in Glyco Quest'} when you save.`));
       const e = latest();
       if (e && Date.now() - e.t < 15 * MIN) {
         const falling = /down/i.test(e.dir || '');
@@ -85,9 +85,9 @@
     const secs = Math.round((p.eatAt - Date.now()) / 1000);
     let native = false;
     if (Timer && secs > 30) {
-      try { await Timer.start({ seconds: secs, label: '🍽️ Time to eat (CGM Hub)' }); native = true; } catch (e) { /* fall back to the in-app countdown */ }
+      try { await Timer.start({ seconds: secs, label: '🍽️ Time to eat (Glyco Quest)' }); native = true; } catch (e) { /* fall back to the in-app countdown */ }
     }
-    toast(native ? '⏲️ Timer set in your Clock app: eat at ' + C.clockTime(new Date(p.eatAt)) : '⏲️ Eat at ' + C.clockTime(new Date(p.eatAt)) + '. Keep CGM Hub open for the reminder.');
+    toast(native ? '⏲️ Timer set in your Clock app: eat at ' + C.clockTime(new Date(p.eatAt)) : '⏲️ Eat at ' + C.clockTime(new Date(p.eatAt)) + '. Keep Glyco Quest open for the reminder.');
     if (!native && 'Notification' in window && Notification.permission === 'default') { try { Notification.requestPermission(); } catch (e) { /* ignore */ } }
     if (!native) webAlarm(p.eatAt);
     renderCard();

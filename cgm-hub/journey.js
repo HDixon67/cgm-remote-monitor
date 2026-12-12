@@ -546,7 +546,7 @@
     out.sections.push(['🧪 Experiments', exps.length ? exps.slice(-5).map((e) => e.title + ' (' + Object.keys(e.days || {}).length + '/7 days' + (e.finished ? '' : ', running') + ')' + (e.score && e.score.exp && e.score.exp.n ? ': peak ' + (e.score.base.peak != null ? fmtD(e.score.base.peak) : '–') + ' → ' + (e.score.exp.peak != null ? fmtD(e.score.exp.peak) : '–') + ', post-meal lows ' + pct(e.score.base.lowRate) + ' → ' + pct(e.score.exp.lowRate) + ', TIR ' + (e.score.base.tir != null ? pct(e.score.base.tir) : '–') + ' → ' + (e.score.exp.tir != null ? pct(e.score.exp.tir) : '–') : '')) : ['None yet.']]);
     const tags = J.tags.filter((t) => t.t >= a);
     if (tags.length) { const c = {}; tags.forEach((t) => { c[t.tag] = (c[t.tag] || 0) + 1; }); out.sections.push(['🏷️ What I noticed (tags)', [Object.entries(c).sort((x, y) => y[1] - x[1]).map(([k, n]) => { const tt = window.CGMHubWhy ? window.CGMHubWhy.labelOf(k) : ['', k]; return tt[1] + ' ×' + n; }).join(' · ')]]); }
-    out.text = 'CGM Hub summary (' + out.range + ')\n\n' + out.sections.map(([h, lines]) => h + '\n' + lines.map((l) => '• ' + l).join('\n')).join('\n\n') + '\n\nUnits: ' + C.unitLabel() + '. Made with CGM Hub. Not medical advice.';
+    out.text = 'Glyco Quest summary (' + out.range + ')\n\n' + out.sections.map(([h, lines]) => h + '\n' + lines.map((l) => '• ' + l).join('\n')).join('\n\n') + '\n\nUnits: ' + C.unitLabel() + '. Made with Glyco Quest. Not medical advice.';
     return out;
   }
   async function openSummary () {
@@ -573,7 +573,7 @@
     const share = el('button', 'btn primary', navigator.share ? '📤 Share' : '📋 Copy'); share.type = 'button';
     share.addEventListener('click', async () => {
       try {
-        if (navigator.share) await navigator.share({ title: 'CGM Hub summary', text: s.text });
+        if (navigator.share) await navigator.share({ title: 'Glyco Quest summary', text: s.text });
         else { await navigator.clipboard.writeText(s.text); Gm.toast('📋 Copied. Paste it in an email or message.'); }
         done();
       } catch (e) {

@@ -161,7 +161,7 @@
 
   // save
   async function recheck () {
-    const label = '🩸 Re-check your glucose (CGM Hub)';
+    const label = '🩸 Re-check your glucose (Glyco Quest)';
     let native = false;
     if (Timer) { try { await Timer.start({ seconds: 15 * 60, label }); native = true; } catch (e) { /* fall back */ } }
     if (!native) setTimeout(() => {
@@ -201,7 +201,7 @@
     try {
       await C.apiPostTreatment(rec);
       let msg = '✅ Logged' + (g ? ' ' + g + ' g' : '') + '.';
-      if ($('lt-timer').checked && g) msg += (await recheck()) ? ' ⏲️ 15-minute timer set in your Clock app.' : ' ⏲️ I’ll remind you in 15 min (keep CGM Hub open).';
+      if ($('lt-timer').checked && g) msg += (await recheck()) ? ' ⏲️ 15-minute timer set in your Clock app.' : ' ⏲️ I’ll remind you in 15 min (keep Glyco Quest open).';
       C.showMsg('lt-msg', msg, 'ok');
       C.hooks.logSaved.forEach((f) => { try { f(); } catch (err) { /* ignore */ } });
       pick = {}; sym = [];

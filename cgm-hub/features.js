@@ -246,7 +246,7 @@
   function fixForm (it, refresh) {
     const d = el('details', 'fix-nut');
     d.appendChild(el('summary', null, it.fixedNut ? '✏️ Your label numbers (edit)' : '✏️ Numbers wrong? Fix from the label'));
-    d.appendChild(el('p', 'muted small', 'Type what the package says for one serving. CGM Hub remembers it for this ' + (it.code ? 'barcode' : 'food') + ' and uses it every time (search and scan).'));
+    d.appendChild(el('p', 'muted small', 'Type what the package says for one serving. Glyco Quest remembers it for this ' + (it.code ? 'barcode' : 'food') + ' and uses it every time (search and scan).'));
     const u0 = it.units[it.unit] || it.units[0];
     const grid = el('div', 'grid2');
     const inputs = {};
@@ -575,7 +575,7 @@
       $('scan-video').hidden = true;
       const app = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
       $('scan-status').textContent = e && e.name === 'NotAllowedError'
-        ? 'Camera permission is off. ' + (app ? 'Turn it on in Android Settings → Apps → CGM Hub → Permissions → Camera.' : 'Allow the camera for this site in your browser settings.') + ' Or type the numbers under the barcode.'
+        ? 'Camera permission is off. ' + (app ? 'Turn it on in Android Settings → Apps → Glyco Quest → Permissions → Camera.' : 'Allow the camera for this site in your browser settings.') + ' Or type the numbers under the barcode.'
         : 'Couldn’t open the camera. Type the numbers under the barcode instead.';
     }
   }

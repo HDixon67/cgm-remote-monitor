@@ -187,7 +187,7 @@
     hd.appendChild(el('h2', null, 'Diabetes report'));
     hd.appendChild(el('div', 'rp-sub', dfmt(a) + ' – ' + dfmt(b) + ' · ' + days + ' days' + (g ? ' · CGM worn ' + Math.round(g.active) + '% of the time' : '')));
     root.appendChild(hd);
-    text.push('DIABETES REPORT (CGM Hub)', dfmt(a) + ' – ' + dfmt(b) + ' · ' + days + ' days' + (g ? ' · CGM worn ' + Math.round(g.active) + '%' : ''));
+    text.push('DIABETES REPORT (Glyco Quest)', dfmt(a) + ' – ' + dfmt(b) + ' · ' + days + ' days' + (g ? ' · CGM worn ' + Math.round(g.active) + '%' : ''));
     if (!g) { para(root, 'No CGM readings in this period.'); return; }
 
     // glucose
@@ -297,7 +297,7 @@
     const out = el('div', 'rp-notes-print'); out.textContent = ta.value;
     ta.addEventListener('input', () => { C.S.reportNotes = ta.value; out.textContent = ta.value; C.saveSettings(); });
     s.appendChild(ta); s.appendChild(out);
-    root.appendChild(el('p', 'rp-foot', 'Made with CGM Hub from Nightscout data · ' + dfmt(Date.now())));
+    root.appendChild(el('p', 'rp-foot', 'Made with Glyco Quest from Nightscout data · ' + dfmt(Date.now())));
   }
 
   function ensure () {
@@ -319,9 +319,9 @@
     pr.addEventListener('click', async () => {
       const native = Cap && Cap.isNativePlatform && Cap.isNativePlatform();
       const has = native && Cap.isPluginAvailable ? Cap.isPluginAvailable('Print') : !!Printer;
-      if (native && !has) { note('📲 Saving as PDF needs the newest CGM Hub app. Settings → Connections → Health Connect → “Get the Android app”, install it over this one, then try again. Or use 📋 Copy text.'); return; }
+      if (native && !has) { note('📲 Saving as PDF needs the newest Glyco Quest app. Settings → Connections → Health Connect → “Get the Android app”, install it over this one, then try again. Or use 📋 Copy text.'); return; }
       if (native) {
-        try { await Printer.print({ name: 'CGM Hub report ' + new Date().toISOString().slice(0, 10) }); } catch (e) { note('Couldn’t open the print screen: ' + (e && e.message ? e.message : e) + '. Use 📋 Copy text instead.'); }
+        try { await Printer.print({ name: 'Glyco Quest report ' + new Date().toISOString().slice(0, 10) }); } catch (e) { note('Couldn’t open the print screen: ' + (e && e.message ? e.message : e) + '. Use 📋 Copy text instead.'); }
         return;
       }
       try { window.print(); } catch (e) { note('This browser can’t print. Use 📋 Copy text instead.'); }

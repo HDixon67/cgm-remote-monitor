@@ -264,7 +264,7 @@
       const rows = [['👟 Steps', (health.steps || 0).toLocaleString()], ['🏋️ Workouts', (health.exerciseMin || 0) + ' min']];
       for (const [l, v] of rows) { const r = el('div', 'ft-act-row'); r.appendChild(el('span', null, l)); r.appendChild(el('b', null, v)); act.appendChild(r); }
       act.appendChild(el('div', 'muted small', 'Tracked via Health Connect'));
-    } else act.appendChild(el('p', 'muted small', 'Connect Health Connect in Settings (CGM Hub app) to see steps and calories burned here.'));
+    } else act.appendChild(el('p', 'muted small', 'Connect Health Connect in Settings (Glyco Quest app) to see steps and calories burned here.'));
 
     // daily wins
     renderWins(trs, wins);

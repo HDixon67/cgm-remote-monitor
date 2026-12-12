@@ -20,7 +20,7 @@ class TimerPlugin : Plugin() {
         val seconds = call.getInt("seconds") ?: return call.reject("seconds is required")
         val intent = Intent(AlarmClock.ACTION_SET_TIMER).apply {
             putExtra(AlarmClock.EXTRA_LENGTH, seconds.coerceIn(1, 24 * 3600))
-            putExtra(AlarmClock.EXTRA_MESSAGE, call.getString("label") ?: "CGM Hub")
+            putExtra(AlarmClock.EXTRA_MESSAGE, call.getString("label") ?: "Glyco Quest")
             putExtra(AlarmClock.EXTRA_SKIP_UI, true)
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }

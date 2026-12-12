@@ -157,7 +157,7 @@
     return res.json().catch(() => null);
   }
   // editing saved logs: Nightscout needs the token to have treatment update/delete permission
-  const NO_EDIT = 'Nightscout won’t let CGM Hub change saved logs yet. Your token needs the “cgmhub-edit” role (a one-time fix).';
+  const NO_EDIT = 'Nightscout won’t let Glyco Quest change saved logs yet. Your token needs the “cgmhub-edit” role (a one-time fix).';
   async function apiPutTreatment (t) {
     if (S.demo) { const i = demoStore.treatments.findIndex((x) => x._id === t._id); if (i >= 0) demoStore.treatments[i] = t; return; }
     const res = await fetch(apiUrl('/api/v1/treatments'), { method: 'PUT', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify(t) });

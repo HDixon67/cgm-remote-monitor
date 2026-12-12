@@ -61,7 +61,7 @@
     logdoses: { icon: '💉', text: 'Log 2 insulin doses', auto: (d) => [d.doses, 2] },
     meds: { icon: '💊', text: 'Log your meds or supplements', auto: (d) => [d.meds ? 1 : 0, 1], needs: () => (C.S.meds || []).length > 0 },
     tir: { icon: '🎯', text: 'Spend 70% of today in range', auto: (d) => [Math.round(d.tir || 0), 70], unit: '%' },
-    checkin: { icon: '👀', text: 'Check in on CGM Hub 3 times', auto: (d, k) => [used('open', k), 3] },
+    checkin: { icon: '👀', text: 'Check in on Glyco Quest 3 times', auto: (d, k) => [used('open', k), 3] },
     calc: { icon: '🧮', text: 'Use the bolus calculator for a meal', auto: (d, k) => [used('calc', k) ? 1 : 0, 1] },
     food: { icon: '🔎', text: 'Look up a food (search or 📷 scan)', auto: (d, k) => [used('food', k) ? 1 : 0, 1] },
     walk: { icon: '🚶', text: 'Take a 10-minute walk after a meal', manual: true, logs: { eventType: 'Exercise', duration: 10, notes: 'Walk after a meal (quest)' } },
@@ -603,7 +603,7 @@
   // ---------- badges ----------
   const BADGES = [
     ['first', '🌱', 'First steps', 'Log anything', (s) => Object.values(s.days).some((d) => d.logged)],
-    ['week', '📅', 'One week in', 'Use CGM Hub for 7 days', (s) => Object.keys(s.days).length >= 8],
+    ['week', '📅', 'One week in', 'Use Glyco Quest for 7 days', (s) => Object.keys(s.days).length >= 8],
     ['streak7', '🔥', 'On fire', '7-day logging streak', (s) => (G.bestStreak || 0) >= 7],
     ['streak30', '☄️', 'Unstoppable', '30-day logging streak', (s) => (G.bestStreak || 0) >= 30],
     ['great', '🌟', 'Great day', 'A day with 85%+ in range', (s) => Object.values(s.days).some((d) => d.tir >= 85 && d.items.some((i) => /Great day/.test(i.label)))],
