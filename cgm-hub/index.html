@@ -14,12 +14,15 @@
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
+  <div class="gq-splash" id="gq-splash" aria-hidden="true"></div>
+  <script>/* web start screen: skip it inside the Android app (it has its own) and after the first open this session */
+  (function () { var s = document.getElementById("gq-splash"), cap = window.Capacitor, seen = false; try { seen = sessionStorage.getItem("gq.splash") === "1"; sessionStorage.setItem("gq.splash", "1"); } catch (e) {} if ((cap && cap.isNativePlatform && cap.isNativePlatform()) || seen) { s.remove(); return; } setTimeout(function () { s.classList.add("out"); setTimeout(function () { s.remove(); }, 400); }, 1200); })();</script>
   <main id="app">
 
     <!-- ============ HOME ============ -->
     <section class="view" id="view-home" data-view="home">
       <header class="hh-head">
-        <div class="gq-brand"><img src="img/lumi-face.webp" alt="" width="28" height="28"><span>Glyco Quest</span></div>
+        <div class="gq-brand"><img class="gq-wordmark" src="img/wordmark.webp" alt="Glyco Quest" width="161" height="34"><img class="gq-logo" src="img/logo.webp" alt="" width="32" height="32"><span class="gq-txt" aria-hidden="true"><span class="gq-g">Glyco</span> <span class="gq-q">Quest</span></span></div>
         <div class="hh-date" id="hh-date">&nbsp;</div>
         <button class="hh-hello" id="hh-hello" type="button" aria-label="Change the name in your greeting">Welcome!</button>
       </header>
