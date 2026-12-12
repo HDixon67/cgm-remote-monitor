@@ -22,8 +22,8 @@ One Anthropic API key covers all of these. Haiku keeps it about $2/month or less
 - Skipped for now: one-sentence logging (prefers the calculator flow).
 
 ### Glyco Quest (rebrand, Dec 2026)
-- [x] New name, white look, Lumi as the coach, Spike & Dip talking on Home *(PR in review)*
-- [ ] **Lumi sees ALL your data** — nutrients (lowest vs targets), sleep/steps, mood, meds, cycle, Explore stats, settings history.
+- [x] New name, white look, Lumi as the coach, Spike & Dip talking on Home (PR #67)
+- [x] **Lumi sees ALL your data** — looks up nutrients (lowest vs targets), meals, glucose by time of day, lows, sleep/steps, mood, meds, cycle, settings history and visits, up to 90 days.
 - [ ] Use the spare art: full-body Spike & Dip (e.g. Journey / Quests), and the trio on a welcome screen.
 - [ ] Android app: install the new build so the name and Lumi icon show on your phone.
 
