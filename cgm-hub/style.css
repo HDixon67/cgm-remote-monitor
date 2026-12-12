@@ -1806,20 +1806,29 @@ div.ix-rank-row { cursor: default; }
 .co-food p { margin: 6px 0 0; }
 
 /* ===== Glyco Quest: light look (white + Lumi's mint and gold), and the Spike / Dip / Lumi buddy ===== */
-:root { --gq-gold: #f2c14e; --gq-mint: #5fcfb4; --gq-spike: #f2789a; --gq-dip: #9a8fe0; --gq-lumi: #5fcfb4; }
+:root { --gq-gold: #f2c14e; --gq-mint: #5fcfb4; --gq-spike: #f2b819; --gq-dip: #f0707f; --gq-lumi: #5fcfb4; } /* Spike = high (amber), Dip = low (red), Lumi = in range (green): same as the chart */
 :root[data-theme="light"] {
   --bg: #f7fbf9; --card: #ffffff; --card-2: #eef6f2; --line: #dcebe4; --axis: #c3d3cc;
   --text: #17302b; --text-2: #44605a; --muted: #67807a; --accent: #13806f; --fc: #44605a;
-  --gq-gold: #c98a12; --gq-spike: #d9416b; --gq-dip: #6f5fd0; --gq-lumi: #13806f;
+  --gq-gold: #c98a12; --gq-spike: #a87400; --gq-dip: #c8344a; --gq-lumi: #13806f;
   --hm-card: #effaf5; --hm-line: #bfe5d6; --hm-teal: #13806f; --hm-in: #0f8a4c; --hm-chart: #ffffff; --hm-tile: #f4faf7; --hm-on: #17302b;
   --set-head: #d7f0e6; --set-body: #f1faf6; --set-field: #ffffff; --set-btn: #13806f; --set-text: #12302a;
   --ix-bg: #f7fbf9; --ix-card: #ffffff; --ix-line: #c9e8dc; --ix-teal: #13806f; --ix-teal-d: #0f6b5d; --ix-on: #17302b; --ix-muted: #587872;
 }
 :root[data-theme="light"] .card, :root[data-theme="light"] .chart-card, :root[data-theme="light"] .bg-card { box-shadow: 0 1px 3px rgba(23,48,43,.06); }
 
-.gq-brand { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; font-weight: 800; letter-spacing: .2px; color: var(--hm-teal); }
-.gq-brand img { width: 28px; height: 28px; object-fit: contain; }
-.gq-brand span { background: linear-gradient(90deg, var(--hm-teal), var(--gq-gold)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.gq-brand { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; font-size: 1.15rem; font-weight: 800; letter-spacing: .2px; }
+.gq-brand .gq-wordmark { height: 34px; width: auto; }
+.gq-brand .gq-logo { width: 32px; height: 32px; object-fit: contain; }
+.gq-brand .gq-g { color: var(--hm-teal); } .gq-brand .gq-q { color: var(--gq-gold); }
+/* the header image has dark lettering: on Light show it, on Dark show the drop logo + text */
+:root[data-theme="light"] .gq-brand .gq-logo, :root[data-theme="light"] .gq-brand .gq-txt { display: none; }
+:root:not([data-theme="light"]) .gq-brand .gq-wordmark { display: none; }
+
+/* start-up splash (web only; the Android app has its own) */
+.gq-splash { position: fixed; inset: 0; z-index: 100; background: #aed4be url("img/splash.webp") center bottom / cover no-repeat; transition: opacity .35s ease; }
+.gq-splash.out { opacity: 0; pointer-events: none; }
+@media (prefers-reduced-motion: reduce) { .gq-splash { transition: none; } }
 
 /* the buddy: a character "talking" about your number */
 .buddy { --bd: var(--gq-lumi); display: flex; align-items: center; gap: 12px; width: 100%; margin: 12px 0 0; padding: 8px 14px 8px 8px; border-radius: 18px;

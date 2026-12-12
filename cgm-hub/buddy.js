@@ -39,7 +39,7 @@
       return { who: 'Lumi', mood: 'lumi', img: 'lumi-cheer', text: `${h >= 24 ? '24+' : h} h in range! 🎉 Spike and Dip can’t catch you.` };
     }
     if (d.hour >= 22 || d.hour < 6) return { who: 'Lumi', mood: 'lumi', img: 'lumi-sleepy', text: `Steady at ${v}. Sleep well, I’ll keep watch 🌙` };
-    return { who: 'Lumi', mood: 'lumi', img: 'lumi-face', text: `Steady at ${v}. I’ve got your back ✨` };
+    return { who: 'Lumi', mood: 'lumi', img: 'lumi', text: `Steady at ${v}. I’ve got your back ✨` };
   }
 
   const api = { pick, URGENT_LOW, URGENT_HIGH };

@@ -39,12 +39,12 @@ describe('Glyco Quest buddy', function () {
     const c = B.pick(base({ recent: steady(5) }));
     assert.strictEqual(c.img, 'lumi-cheer'); assert.ok(/^\d+ h in range/.test(c.text));
     assert.strictEqual(B.pick(base({ recent: steady(1), hour: 23 })).img, 'lumi-sleepy');
-    assert.strictEqual(B.pick(base({ recent: steady(1) })).img, 'lumi-face');
+    assert.strictEqual(B.pick(base({ recent: steady(1) })).img, 'lumi');
     assert.strictEqual(B.pick(base({ dir: 'DoubleDown', recent: steady(5) })).img, 'lumi-alert');
   });
   it('every picture it can choose exists', function () {
     const fs = require('fs'), path = require('path');
-    const imgs = ['dip-face', 'dip-urgent', 'dip-wave', 'dip-tamed', 'spike-face', 'spike-panic', 'spike-wave', 'spike-tamed', 'lumi-face', 'lumi-cheer', 'lumi-sleepy', 'lumi-alert'];
+    const imgs = ['dip-face', 'dip-urgent', 'dip-wave', 'dip-tamed', 'spike-face', 'spike-panic', 'spike-wave', 'spike-tamed', 'lumi', 'lumi-face', 'lumi-cheer', 'lumi-sleepy', 'lumi-alert'];
     for (const i of imgs) assert.ok(fs.existsSync(path.join(__dirname, '../cgm-hub/img', i + '.webp')), i);
   });
 });
