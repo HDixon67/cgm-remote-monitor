@@ -96,6 +96,7 @@
     document.querySelectorAll('[data-ixtab]').forEach((b) => { const on = b.dataset.ixtab === st.tab; b.classList.toggle('on', on); b.setAttribute('aria-selected', String(on)); });
     document.querySelectorAll('[data-ixpane]').forEach((x) => { x.hidden = x.dataset.ixpane !== st.tab; });
     $('view-trends').classList.toggle('ix-1d', p.days === 1);
+    $('view-trends').classList.toggle('ix-chg', st.tab === 'changes'); // the Changes tab picks its own dates
     if (st.cmp) paintCompare(p);
   }
   function paintCompare (p) {
