@@ -1772,3 +1772,30 @@ div.ix-rank-row { cursor: default; }
 #label-modal .warn { color: var(--lbl-amber); }
 .lbl-unsure input { border-color: var(--lbl-amber); }
 .lbl-unsure > span { color: var(--lbl-amber); font-weight: 600; }
+
+/* ---------- 💬 coach ---------- */
+.coach-open { display: flex; align-items: center; gap: 12px; width: 100%; margin: 10px 0; padding: 12px 14px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.coach-open .co-ic { font-size: 1.5rem; }
+.coach-open .grow { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+#coach-modal { z-index: 42; align-items: stretch; }
+.co-card { display: flex; flex-direction: column; max-height: calc(100vh - 32px); height: calc(100vh - 32px); }
+.co-card .card-head { display: flex; align-items: center; gap: 12px; }
+.co-card .card-head .grow { flex: 1; }
+.co-log { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding: 4px 0 8px; }
+.co-msg { max-width: 88%; padding: 10px 12px; border-radius: 14px; line-height: 1.4; overflow-wrap: anywhere; }
+.co-msg p { margin: 0 0 6px; } .co-msg p:last-child { margin-bottom: 0; }
+.co-msg ul { margin: 4px 0; padding-left: 20px; }
+.co-ai { align-self: flex-start; background: var(--card-2); border: 1px solid var(--line); }
+.co-me { align-self: flex-end; background: var(--accent); color: var(--on-accent); }
+.co-me img, .co-attach img { display: block; max-width: 160px; max-height: 160px; border-radius: 10px; margin-bottom: 6px; object-fit: cover; }
+.co-warn { border-color: var(--low); }
+.co-err { border-color: var(--high); }
+.co-typing { animation: copulse 1.2s ease-in-out infinite; }
+@keyframes copulse { 50% { opacity: .4; } }
+.co-chips { display: flex; gap: 6px; overflow-x: auto; padding: 6px 0; }
+.co-chips .chip { flex: none; }
+.co-attach { display: flex; align-items: center; gap: 10px; padding: 4px 0; }
+.co-form { display: flex; gap: 8px; align-items: flex-end; }
+.co-form textarea { flex: 1; resize: none; min-height: 42px; max-height: 120px; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--card-2); color: var(--text); font: inherit; }
+.co-foot { margin: 6px 0 0; text-align: center; }
+.co-chips .chip { margin-left: 0; padding: 6px 12px; font-size: .85rem; }

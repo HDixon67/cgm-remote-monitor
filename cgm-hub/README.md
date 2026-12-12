@@ -100,3 +100,11 @@ When your carb ratio and sensitivity are set, the 60-minute forecast combines th
 - Insulin/carbs-on-board use the same curves as Nightscout (`lib/plugins/iob.js`, simple linear carb absorption with a 20-minute delay).
 - Long-acting doses are logged as `Basal Injection` (Log → Food → 💉 Long-acting insulin). Basal doses (event type or note containing basal/Basaglar/Lantus/etc.) are left out of insulin on board.
 - If another app also uploads the same doses to Nightscout, they'll be counted twice. Log each dose in one place.
+
+### 💬 Coach (Claude)
+
+Home → **Ask your coach**. Chat with Claude about your own numbers: "What now?", "How's today?", snack ideas, or 📷 a food photo for a carb estimate (as a range). It sees your current BG and trend, insulin/carbs on board, the last 24 h of readings, 48 h of logs, 14-day stats and your calculator settings.
+
+- Needs your own Anthropic API key: Settings → Connections → 💬 Claude coach (pick Haiku, Sonnet or Opus). The key is stored on this phone only; billing is from your prepaid Claude Console credit.
+- It never gives insulin doses or setting changes. The bolus calculator always gives the units.
+- Low or dropping? The chat opens with "treat first".
