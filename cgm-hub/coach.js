@@ -273,13 +273,30 @@
     if (lowNow()) bubble('ai', '<p><b>⚠️ You’re low or dropping.</b> Treat first: about 15 g fast carbs, then recheck in 15 minutes.</p>', 'co-warn');
   }
 
+  // Keep the chat inside the part of the screen the keyboard doesn't cover. On Android the keyboard
+  // shrinks the visual viewport but not 100vh, so a full-height card ends up under the keyboard.
+  function fit () {
+    const m = $('coach-modal'), vv = window.visualViewport;
+    if (!m || m.hidden || !vv) return;
+    m.style.top = Math.round(vv.offsetTop) + 'px';
+    m.style.height = Math.round(vv.height) + 'px';
+    m.style.bottom = 'auto';
+    const log = $('co-log'); if (log && document.activeElement === $('co-input')) log.scrollTop = log.scrollHeight;
+  }
+  function unfit () { const m = $('coach-modal'); if (m) { m.style.top = ''; m.style.height = ''; m.style.bottom = ''; } }
+  if (typeof window !== 'undefined' && window.visualViewport) {
+    window.visualViewport.addEventListener('resize', fit);
+    window.visualViewport.addEventListener('scroll', fit);
+  }
+
   function open () {
     $('coach-modal').hidden = false;
     document.body.classList.add('modal-open');
     if (!history.length) showIntro();
+    fit();
     setTimeout(() => $('co-input').focus(), 50);
   }
-  function close () { $('coach-modal').hidden = true; document.body.classList.remove('modal-open'); }
+  function close () { $('coach-modal').hidden = true; document.body.classList.remove('modal-open'); unfit(); }
   function reset () { history = []; snapshot = ''; snapAt = 0; pendingResults = []; clearImage(); showIntro(); }
 
   function clearImage () { pendingImage = null; $('co-attach').hidden = true; $('co-attach').innerHTML = ''; $('co-input').placeholder = 'Ask anything…'; }
@@ -431,6 +448,7 @@
     $('co-close').addEventListener('click', close);
     $('co-new').addEventListener('click', reset);
     $('co-form').addEventListener('submit', (ev) => { ev.preventDefault(); send($('co-input').value); });
+    $('co-input').addEventListener('focus', () => setTimeout(() => { fit(); $('co-input').scrollIntoView({ block: 'nearest' }); }, 300));
     $('co-input').addEventListener('keydown', (ev) => { if (ev.key === 'Enter' && !ev.shiftKey) { ev.preventDefault(); send($('co-input').value); } });
     document.querySelectorAll('#coach-modal [data-ask]').forEach((b) => b.addEventListener('click', () => send(b.dataset.ask, b.textContent)));
     $('co-photo').addEventListener('click', () => $('co-file').click());
