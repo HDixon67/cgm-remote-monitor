@@ -32,8 +32,38 @@
     '- For very high readings with feeling unwell, nausea or vomiting, mention checking ketones and contacting their diabetes team or emergency care. For anything that sounds urgent, say to get help.',
     '- You are a coach, not a doctor. Do not diagnose.',
     '',
-    'Food photos: name what you see, give carbs per item and a total as a range (for example 45–60 g), and say how sure you are. Suggest the label or the app\'s food search when precision matters. They then enter the carbs in the bolus calculator themselves.',
+    'Food photos: name what you see, give carbs per item and a total as a range (for example 45–60 g), and say how sure you are. Suggest the label or the app\'s food search when precision matters.',
+    '',
+    'Logging food: when they send a food photo, or say what they are eating or just ate, call propose_food_log with each item and your best gram estimate. Match their saved foods first: if you see couscous and they have a saved couscous, use its id, because that is the brand they usually eat. Then write 1–3 short lines (total carbs and how sure you are). The tool only shows a card; they tap to add it to their food log, check the amounts, and get insulin from the bolus calculator. Never say the food is logged unless they tapped Add.',
   ].join('\n');
+
+  const FOOD_TOOL = {
+    name: 'propose_food_log',
+    description: 'Show the person a card listing the foods you identified, with one button to add them all to their food log. Use after a food photo, or when they describe food they are eating or just ate. Use a saved food id when one matches (then its name and brand are used). grams is the eaten amount; carbs, fiber, protein, fat and kcal are for that amount.',
+    strict: true,
+    eager_input_streaming: true,
+    input_schema: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['items'],
+      properties: {
+        items: {
+          type: 'array',
+          items: {
+            type: 'object',
+            additionalProperties: false,
+            required: ['name', 'saved_id', 'grams', 'carbs', 'fiber', 'protein', 'fat', 'kcal'],
+            properties: {
+              name: { type: 'string', description: 'Short food name, e.g. "Couscous"' },
+              saved_id: { type: ['string', 'null'], description: 'Id of the matching saved food (like "F3"), or null' },
+              grams: { type: 'number' }, carbs: { type: 'number' }, fiber: { type: 'number' },
+              protein: { type: 'number' }, fat: { type: 'number' }, kcal: { type: 'number' },
+            },
+          },
+        },
+      },
+    },
+  };
 
   // ---------- pure helpers (also used by tests) ----------
   function hhmm (t) { const d = new Date(t); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); }
@@ -93,7 +123,60 @@
       if (t.insulin) bits.push(r1(t.insulin) + ' u insulin' + (t.basal ? ' (basal)' : ''));
       out.push(`- ${dayTag(t.t, now)} ${hhmm(t.t)}: ${t.label || t.eventType || 'entry'}${bits.length ? ' — ' + bits.join(', ') : ''}`);
     }
+    if (d.savedText) out.push('', 'Their saved foods (foods they have scanned or added before, newest first):', d.savedText);
     return out.join('\n');
+  }
+
+  // saved foods -> a short numbered list for Claude, plus a lookup by id
+  function savedFoodList (foods, max) {
+    const byId = {}, lines = [], seen = new Set();
+    for (const f of foods || []) {
+      if (!f || !f.name) continue;
+      const k = String(f.name).toLowerCase() + '|' + String(f.brand || '').toLowerCase();
+      if (seen.has(k)) continue;
+      const per = f.n100 && isFinite(f.n100.carbs) ? Math.round(f.n100.carbs) + ' g carbs/100 g' : f.fixed && isFinite(f.totalCarbs) ? 'fixed portion, ' + Math.round(f.totalCarbs) + ' g carbs' : null;
+      if (!per) continue;
+      seen.add(k);
+      const id = 'F' + (lines.length + 1);
+      byId[id] = f;
+      lines.push(`${id}: ${f.name}${f.brand ? ' (' + f.brand + ')' : ''}, ${per}`);
+      if (lines.length >= (max || 120)) break;
+    }
+    return { text: lines.join('\n'), byId };
+  }
+
+  const num = (x, lo, hi) => (typeof x === 'number' && isFinite(x) && x >= lo && x <= hi ? x : null);
+  // Claude's proposed items -> { add: basket items for CGMHubFeatures.addFood, rows: what the card shows }
+  function toBasketItems (input, byId) {
+    const add = [], rows = [];
+    const items = input && Array.isArray(input.items) ? input.items.slice(0, 12) : [];
+    for (const it of items) {
+      if (!it || typeof it.name !== 'string' || !it.name.trim()) continue;
+      const grams = num(it.grams, 1, 3000);
+      const saved = it.saved_id && byId ? byId[it.saved_id] : null;
+      if (saved && saved.fixed) {
+        add.push(Object.assign({}, saved));
+        rows.push({ name: saved.name, brand: saved.brand || '', grams: null, carbs: saved.totalCarbs || 0, mine: true });
+        continue;
+      }
+      if (grams == null) continue;
+      if (saved && saved.n100) {
+        const units = (Array.isArray(saved.units) && saved.units.length ? saved.units : []).map((u) => Object.assign({}, u));
+        let gi = units.findIndex((u) => u.g === 1);
+        if (gi < 0) { units.push({ label: 'g', g: 1 }); gi = units.length - 1; }
+        add.push({ name: saved.name, brand: saved.brand || '', code: saved.code, n100: Object.assign({}, saved.n100), units, unit: gi, qty: Math.round(grams), src: saved.src });
+        rows.push({ name: saved.name, brand: saved.brand || '', grams: Math.round(grams), carbs: (saved.n100.carbs || 0) * grams / 100, mine: true });
+        continue;
+      }
+      const carbs = num(it.carbs, 0, 1000);
+      if (carbs == null) continue;
+      const per = (v) => { const x = num(v, 0, 5000); return x == null ? undefined : Math.round((x / grams) * 1000) / 10; };
+      const n100 = { carbs: per(carbs), fiber: per(it.fiber), protein: per(it.protein), fat: per(it.fat), kcal: per(it.kcal) };
+      Object.keys(n100).forEach((k) => n100[k] === undefined && delete n100[k]);
+      add.push({ name: it.name.trim().slice(0, 60) + ' (photo est.)', brand: '', n100, units: [{ label: 'g', g: 1 }], unit: 0, qty: Math.round(grams), src: 'coach estimate' });
+      rows.push({ name: it.name.trim().slice(0, 60), brand: '', grams: Math.round(grams), carbs, mine: false });
+    }
+    return { add, rows };
   }
 
   // tiny, safe markdown: escape everything, then **bold** and "- " bullets
@@ -112,7 +195,7 @@
     return html;
   }
 
-  const api = { buildContext, renderMd, SYSTEM, MODELS };
+  const api = { buildContext, renderMd, savedFoodList, toBasketItems, SYSTEM, MODELS, FOOD_TOOL };
   if (typeof module !== 'undefined' && module.exports) { module.exports = api; return; }
 
   // ---------- browser ----------
@@ -122,6 +205,8 @@
   let history = []; // Anthropic message params
   let snapshot = '', snapAt = 0, busy = false;
   let pendingImage = null; // {data, media_type, url}
+  let savedById = {};
+  let pendingResults = []; // [{id, added, error}] answers owed for food cards
 
   const modelOf = () => (MODELS[C.S.coachModel] || MODELS.haiku);
 
@@ -153,7 +238,11 @@
     let stats14 = null;
     try { stats14 = C.stats(now - 14 * DAY, now); } catch (e) { /* ignore */ }
     const unitsName = S.units === 'mmol' ? 'mmol/L' : 'mg/dL';
+    const F = window.CGMHubFeatures;
+    const sv = savedFoodList(F && F.savedFoods ? F.savedFoods() : []);
+    savedById = sv.byId;
     return {
+      savedText: sv.text,
       now, units: unitsName, fmt: (mg) => C.fmtBG(mg), entries, treatments: trs, ob, stats14,
       settings: { low: S.low, high: S.high, ratio: S.ratio, isf: S.isf, target: S.target, dia: S.dia },
     };
@@ -191,7 +280,7 @@
     setTimeout(() => $('co-input').focus(), 50);
   }
   function close () { $('coach-modal').hidden = true; document.body.classList.remove('modal-open'); }
-  function reset () { history = []; snapshot = ''; snapAt = 0; clearImage(); showIntro(); }
+  function reset () { history = []; snapshot = ''; snapAt = 0; pendingResults = []; clearImage(); showIntro(); }
 
   function clearImage () { pendingImage = null; $('co-attach').hidden = true; $('co-attach').innerHTML = ''; $('co-input').placeholder = 'Ask anything…'; }
 
@@ -237,6 +326,8 @@
       const im = document.createElement('img'); im.src = pendingImage.url; im.alt = 'Your photo'; ub.appendChild(im);
     }
     content.push({ type: 'text', text });
+    const owed = pendingResults; pendingResults = [];
+    content.unshift(...owed.map((r) => ({ type: 'tool_result', tool_use_id: r.id, is_error: !!r.error, content: r.error || (r.added ? 'They tapped Add: these foods are now in their food log.' : 'Shown as a card. They have not added it.') })));
     const p = document.createElement('p'); p.textContent = shown || text; ub.appendChild(p);
     history.push({ role: 'user', content });
     let added = 1;
@@ -258,6 +349,7 @@
           { type: 'text', text: SYSTEM },
           { type: 'text', text: 'Their data (from the app, at the start of this chat):\n' + snapshot },
         ],
+        tools: [FOOD_TOOL],
         messages: history,
       });
       stream.on('text', (delta) => { got += delta; ab.innerHTML = renderMd(got); ab.scrollIntoView({ block: 'end' }); });
@@ -265,19 +357,62 @@
       if (final.stop_reason === 'refusal') {
         got = got || 'I can’t help with that one. Try asking another way.';
         ab.innerHTML = renderMd(got);
-      } else if (!got) {
-        got = '(No answer came back. Try again.)'; ab.innerHTML = renderMd(got);
       }
+      const uses = final.content.filter((b) => b.type === 'tool_use');
+      for (const u of uses) foodCard(ab, u);
+      if (!got && !uses.length && final.stop_reason !== 'refusal') { got = '(No answer came back. Try again.)'; ab.innerHTML = renderMd(got); }
+      if (!got && uses.length) ab.querySelector('.co-typing') && ab.querySelector('.co-typing').remove();
       if (final.stop_reason === 'max_tokens') ab.insertAdjacentHTML('beforeend', '<p class="muted small">(Cut off. Ask “keep going” for the rest.)</p>');
       history.push({ role: 'assistant', content: final.content }); // unchanged, thinking blocks included
     } catch (e) {
       history.splice(history.length - added, added); // drop the unanswered question so the chat stays valid
+      pendingResults = owed.concat(pendingResults);
       if (update) snapAt = 0;
       ab.classList.add('co-err');
       ab.innerHTML = renderMd(friendlyError(e));
     } finally {
       busy = false; $('co-send').disabled = false;
     }
+  }
+
+  // the one-tap "add to food log" card for a propose_food_log call
+  function foodCard (ab, use) {
+    const r = { id: use.id, added: false, error: null };
+    pendingResults.push(r);
+    if (use.name !== 'propose_food_log') { r.error = 'Unknown tool.'; return; }
+    const { add, rows } = toBasketItems(use.input, savedById);
+    if (!add.length) { r.error = 'No usable items (each needs a name, grams and carbs).'; return; }
+    const F = window.CGMHubFeatures;
+    const card = document.createElement('div'); card.className = 'co-food';
+    const h = document.createElement('div'); h.className = 'co-food-h'; h.textContent = '🍽️ Add to your food log'; card.appendChild(h);
+    const ul = document.createElement('ul');
+    let total = 0;
+    for (const row of rows) {
+      total += row.carbs;
+      const li = document.createElement('li');
+      const a = document.createElement('div'); a.className = 'grow';
+      const t = document.createElement('div'); t.textContent = row.name + (row.mine ? ' ⭐' : ''); a.appendChild(t);
+      const sub = document.createElement('div'); sub.className = 'muted small'; sub.textContent = [row.brand, row.grams != null ? row.grams + ' g' : 'your usual portion', row.mine ? 'your saved food' : 'estimate'].filter(Boolean).join(' · '); a.appendChild(sub);
+      const c = document.createElement('b'); c.textContent = Math.round(row.carbs) + ' g';
+      li.append(a, c); ul.appendChild(li);
+    }
+    card.appendChild(ul);
+    const tot = document.createElement('div'); tot.className = 'co-food-tot'; tot.innerHTML = '<span>Total carbs</span><b></b>'; tot.querySelector('b').textContent = Math.round(total) + ' g'; card.appendChild(tot);
+    const btn = document.createElement('button'); btn.type = 'button'; btn.className = 'btn primary'; btn.textContent = '➕ Add to food log';
+    btn.addEventListener('click', () => {
+      if (!F || !F.addFood) return;
+      close();
+      C.go('log');
+      const H = window.CGMHubLogHub;
+      if (H && H.openSheet) H.openSheet('food'); else if (F.showLogTab) F.showLogTab('food');
+      add.forEach((it) => F.addFood(it)); // after opening: the sheet resets its dose, not the foods
+      r.added = true;
+      btn.disabled = true; btn.textContent = '✅ Added to your food log';
+    });
+    card.appendChild(btn);
+    const note = document.createElement('p'); note.className = 'muted small'; note.textContent = 'You can change amounts after adding. Insulin comes from your calculator.'; card.appendChild(note);
+    ab.appendChild(card);
+    ab.scrollIntoView({ block: 'end' });
   }
 
   async function testKey () {

@@ -48,3 +48,51 @@ describe('CGM Hub coach', function () {
     assert.ok(h.includes('<ul><li>one</li><li>two</li></ul><p>Done</p>'));
   });
 });
+
+describe('CGM Hub coach: food photo → food log', function () {
+  const foods = [
+    { name: 'Couscous', brand: 'Great Value', n100: { carbs: 72, protein: 12 }, units: [{ label: '1/4 cup dry', g: 45 }], unit: 0, qty: 1 },
+    { name: 'couscous', brand: 'great value', n100: { carbs: 70 } }, // duplicate, skipped
+    { name: 'Grandma soup', fixed: true, totalCarbs: 30 },
+    { name: 'No numbers' },
+  ];
+  const sv = Co.savedFoodList(foods);
+
+  it('lists saved foods once each, with ids and carbs', function () {
+    assert.strictEqual(sv.text, 'F1: Couscous (Great Value), 72 g carbs/100 g\nF2: Grandma soup, fixed portion, 30 g carbs');
+    assert.strictEqual(sv.byId.F1.brand, 'Great Value');
+  });
+
+  it('uses the saved food (brand + label numbers) when Claude matches it', function () {
+    const { add, rows } = Co.toBasketItems({ items: [{ name: 'Couscous', saved_id: 'F1', grams: 150, carbs: 40, fiber: 2, protein: 5, fat: 1, kcal: 170 }] }, sv.byId);
+    assert.strictEqual(add[0].brand, 'Great Value');
+    assert.strictEqual(add[0].units[add[0].unit].g, 1);
+    assert.strictEqual(add[0].qty, 150);
+    assert.strictEqual(Math.round(rows[0].carbs), 108); // from the saved label, not Claude's guess
+    assert.ok(rows[0].mine);
+  });
+
+  it('makes an estimate item per 100 g when nothing matches, and drops junk', function () {
+    const { add, rows } = Co.toBasketItems({ items: [
+      { name: 'Grilled chicken', saved_id: null, grams: 120, carbs: 0, fiber: 0, protein: 36, fat: 4, kcal: 190 },
+      { name: '', saved_id: null, grams: 50, carbs: 5, fiber: 0, protein: 0, fat: 0, kcal: 20 },
+      { name: 'Bad', saved_id: 'F9', grams: -3, carbs: 5, fiber: 0, protein: 0, fat: 0, kcal: 20 },
+    ] }, sv.byId);
+    assert.strictEqual(add.length, 1);
+    assert.strictEqual(add[0].name, 'Grilled chicken (photo est.)');
+    assert.strictEqual(add[0].n100.protein, 30);
+    assert.strictEqual(rows[0].mine, false);
+  });
+
+  it('a fixed saved portion is added as is', function () {
+    const { add } = Co.toBasketItems({ items: [{ name: 'Soup', saved_id: 'F2', grams: 300, carbs: 25, fiber: 0, protein: 0, fat: 0, kcal: 0 }] }, sv.byId);
+    assert.strictEqual(add[0].fixed, true);
+    assert.strictEqual(add[0].totalCarbs, 30);
+  });
+
+  it('tells Claude to match saved foods and never claim it logged anything', function () {
+    assert.ok(/Match their saved foods first/.test(Co.SYSTEM));
+    assert.ok(/Never say the food is logged unless they tapped Add/.test(Co.SYSTEM));
+    assert.strictEqual(Co.FOOD_TOOL.strict, true);
+  });
+});
