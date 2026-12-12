@@ -981,5 +981,5 @@
   renderRecents();
   $('set-fdc').value = C.S.fdcKey || '';
   $('set-fdc-save').addEventListener('click', () => { C.S.fdcKey = $('set-fdc').value.trim(); C.saveSettings(); C.showMsg('fdc-msg', C.S.fdcKey ? '✅ Saved. Food search will use your key.' : 'Cleared. Using the shared key.', 'ok'); });
-  window.CGMHubFeatures = { addFood: addToBasket, openScanner, favs, useFav, qaRow, qaTab, saveMeal, mealFromLog, renderGroups, setMealGroup, showLogTab, cycleModel, phaseAt, renderPeriodPanel, phaseName };
+  window.CGMHubFeatures = { addFood: addToBasket, savedFoods: () => recents().concat(myFoods()), openScanner, favs, useFav, qaRow, qaTab, saveMeal, mealFromLog, renderGroups, setMealGroup, showLogTab, cycleModel, phaseAt, renderPeriodPanel, phaseName };
 })();

@@ -106,5 +106,6 @@ When your carb ratio and sensitivity are set, the 60-minute forecast combines th
 Home → **Ask your coach**. Chat with Claude about your own numbers: "What now?", "How's today?", snack ideas, or 📷 a food photo for a carb estimate (as a range). It sees your current BG and trend, insulin/carbs on board, the last 24 h of readings, 48 h of logs, 14-day stats and your calculator settings.
 
 - Needs your own Anthropic API key: Settings → Connections → 💬 Claude coach (pick Haiku, Sonnet or Opus). The key is stored on this phone only; billing is from your prepaid Claude Console credit.
+- 📷 Food photo (or "I'm having…"): the coach shows a card with each food, using **your saved foods first** (e.g. your Great Value couscous and its label numbers). Tap **➕ Add to food log** and it opens Food & Bolus with the foods filled in; change amounts there, then the calculator gives the insulin.
 - It never gives insulin doses or setting changes. The bolus calculator always gives the units.
 - Low or dropping? The chat opens with "treat first".
