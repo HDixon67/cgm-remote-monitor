@@ -1908,3 +1908,44 @@ div.ix-rank-row { cursor: default; }
 .co-who { display: block; font-size: .78rem; margin-bottom: 2px; }
 .co-spike .co-who { color: var(--gq-spike); }
 .co-dip .co-who { color: var(--gq-dip); }
+
+/* Glyco Quest: Insights → Changes (one card per visit / day, one row per single change) */
+#view-trends.ix-chg #ix-range, #view-trends.ix-chg .ix-nav, #view-trends.ix-chg #ix-cmp, #view-trends.ix-chg #ix-cmp-mini { display: none !important; }
+.imp-intro h2 { margin: 0 0 4px; }
+.imp-group .card-head h2 { font-size: 1rem; }
+.imp-row { display: block; width: 100%; text-align: left; font: inherit; color: inherit; background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 10px 12px; margin-top: 8px; cursor: pointer; }
+.imp-row .b { margin: 6px 0 2px; }
+.imp-top { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; justify-content: space-between; }
+.imp-aim { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px 2px 2px; border-radius: 999px; font-size: .76rem; font-weight: 700; }
+.imp-aim img { width: 22px; height: 22px; object-fit: contain; }
+.imp-aim.dip { background: color-mix(in srgb, var(--gq-dip) 15%, transparent); color: var(--gq-dip); }
+.imp-aim.spike { background: color-mix(in srgb, var(--gq-spike) 18%, transparent); color: var(--gq-spike); }
+.imp-aim.both { background: color-mix(in srgb, var(--gq-lumi) 15%, transparent); color: var(--gq-lumi); }
+.imp-v { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: .76rem; font-weight: 700; background: color-mix(in srgb, var(--muted) 14%, transparent); }
+.imp-v.ok { background: color-mix(in srgb, var(--gq-lumi) 18%, transparent); color: var(--gq-lumi); }
+.imp-v.mid { background: color-mix(in srgb, var(--gq-gold) 22%, transparent); }
+.imp-v.bad { background: color-mix(in srgb, var(--gq-dip) 18%, transparent); color: var(--gq-dip); }
+.imp-aims { margin: 4px 0 8px; align-items: center; }
+.imp-verdict { margin: 6px 0; }
+.imp-metrics { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 8px 0; }
+.imp-m { padding: 8px 10px; border-radius: 12px; border: 1px solid var(--line); background: var(--card); }
+.imp-m.main.dip { border-color: color-mix(in srgb, var(--gq-dip) 50%, transparent); }
+.imp-m.main.spike { border-color: color-mix(in srgb, var(--gq-spike) 55%, transparent); }
+.imp-mv { font-size: 1.15rem; margin: 2px 0; }
+.imp-mv s { font-size: .9rem; }
+.imp-up { color: var(--gq-lumi); font-weight: 700; }
+.imp-down { color: var(--gq-dip); font-weight: 700; }
+.imp-ev { margin: 6px 0; }
+.imp-ev summary { cursor: pointer; font-weight: 600; padding: 4px 0; }
+.imp-ev ul { margin: 4px 0; padding-left: 18px; font-size: .86rem; }
+.imp-tag.dip { color: var(--gq-dip); font-weight: 600; }
+.imp-tag.spike { color: var(--gq-spike); font-weight: 600; }
+.imp-rv { display: grid; grid-template-columns: 1fr auto 1fr; gap: 6px; align-items: stretch; width: 100%; text-align: left; font: inherit; color: inherit; background: none; border: 0; padding: 0; margin: 10px 0; cursor: pointer; }
+.imp-rv > div { padding: 8px 10px; border-radius: 12px; border: 1px solid var(--line); background: var(--card); min-width: 0; overflow-wrap: anywhere; }
+.imp-rv-c.dip { background: color-mix(in srgb, var(--gq-dip) 10%, var(--card)); }
+.imp-rv-c.spike { background: color-mix(in srgb, var(--gq-spike) 12%, var(--card)); }
+.imp-rv-x { background: color-mix(in srgb, var(--gq-lumi) 14%, var(--card)) !important; }
+.imp-rv-r { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; }
+.imp-rv-arrow { align-self: center; color: var(--muted); }
+.imp-rv > .imp-rv-arrow:nth-of-type(2) { display: none; }
+.imp-home { margin: 4px 0 8px; }

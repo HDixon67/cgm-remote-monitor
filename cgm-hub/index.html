@@ -589,7 +589,7 @@
           <button class="link small ix-cmp-done" id="ix-cmp-done" type="button">Hide ▴</button>
         </div>
         <div class="ix-tabs" role="tablist" aria-label="Insights sections">
-          <button type="button" role="tab" data-ixtab="stats">Stats</button><button type="button" role="tab" data-ixtab="patterns">Patterns</button><button type="button" role="tab" data-ixtab="explore">Explore</button>
+          <button type="button" role="tab" data-ixtab="stats">Stats</button><button type="button" role="tab" data-ixtab="patterns">Patterns</button><button type="button" role="tab" data-ixtab="explore">Explore</button><button type="button" role="tab" data-ixtab="changes">Changes</button>
         </div>
       </div>
 
@@ -662,6 +662,9 @@
         <p class="muted small ix-note">Patterns, not diagnoses. Anything about doses or settings is a question for your care team. Small counts can be a coincidence.</p>
       </div>
 
+      <div class="ix-pane" data-ixpane="changes" hidden>
+        <div id="imp-body"></div>
+      </div>
       <div class="ix-pane" data-ixpane="explore" hidden>
         <div id="ex-body"></div>
       <div class="card ix-basal" id="ix-basal-card" hidden>
@@ -1043,6 +1046,7 @@
   <script src="homesheets.js"></script>
   <script src="when.js"></script>
   <script src="visits.js"></script>
+  <script src="impact.js"></script>
   <script src="label.js"></script>
   <script src="coach.js"></script>
   <script src="buddy.js"></script>

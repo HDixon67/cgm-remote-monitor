@@ -25,6 +25,8 @@ One Anthropic API key covers all of these. Haiku keeps it about $2/month or less
 - [x] New name, white look, Lumi as the coach, Spike & Dip talking on Home (PR #67)
 - [x] **Lumi sees ALL your data** — looks up nutrients (lowest vs targets), meals, glucose by time of day, lows, sleep/steps, mood, meds, cycle, settings history and visits, up to 90 days.
 - [x] Calendar events: ✓ done / ✕ ignore.
+- [x] **Changes tied to results:** each change on its own (per time block / setting), aimed at Dip or Spike, measured on its own meals / corrections / nights. Insights → Changes + visit review.
+- [ ] **New visit report** (page 1 snapshot + page 2 "what we changed, what happened") — Heidi is designing it; the per-change numbers are ready.
 - [ ] **Revamp the Quests tab** with Lumi as the buddy (replace the pet). Needs new art.
 - [ ] Use the spare art: full-body Spike & Dip (e.g. Journey / Quests), and the trio on a welcome screen.
 - [ ] Android app: install the new build so the name and Lumi icon show on your phone.

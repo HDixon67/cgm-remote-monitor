@@ -148,7 +148,7 @@
     basal: { label: '🌙 Long-acting insulin' },
   };
   const ST_OPT = [['now', 'Now'], ['tomorrow', 'Tomorrow'], ['date', 'Pick a day']];
-  const st = { open: {}, start: {}, day: {}, rows: {}, basal: {} };
+  const st = { open: {}, start: {}, day: {}, rows: {}, basal: {}, aim: {} };
   const curSched = (k) => (window.CGMHubChanges && window.CGMHubChanges.sched ? window.CGMHubChanges.sched(k) : []);
   const fmtTime = (t) => (t ? new Date('2000-01-01T' + t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '');
   const describe = (k, v) => {
@@ -157,7 +157,7 @@
   };
   const r1 = (v) => Math.round(Number(v) * 10) / 10;
   function resetSettings () {
-    st.open = {}; st.start = { ratio: 'now', isf: 'now', basal: 'tomorrow' }; st.day = {};
+    st.open = {}; st.start = { ratio: 'now', isf: 'now', basal: 'tomorrow' }; st.day = {}; st.aim = {};
     st.rows = { ratio: curSched('ratio').map((x) => ({ t: x.t, v: String(r1(x.v)) })), isf: curSched('isf').map((x) => ({ t: x.t, v: String(r1(x.v)) })) };
     for (const k of ['ratio', 'isf']) if (!st.rows[k].length) st.rows[k] = [{ t: '00:00', v: '' }];
     st.basal = { u: C.S.basalUnits ? String(r1(C.S.basalUnits)) : '', time: C.S.basalTime || '' };
@@ -203,6 +203,7 @@
       const ins = $('vf-set').querySelectorAll('.vf-set-sec.open .sched-row:last-of-type input[type=number]'); if (ins.length) ins[ins.length - 1].focus();
     });
     wrap.appendChild(add);
+    wrap.appendChild(aimChips(k));
     wrap.appendChild(startChips(k));
     return wrap;
   }
@@ -212,8 +213,20 @@
     const u = field('New dose (units)', 'number', 'vf-basal-u'); const ui = u.querySelector('input'); ui.step = '0.5'; ui.min = '0'; ui.inputMode = 'decimal'; ui.value = st.basal.u; ui.addEventListener('input', () => { st.basal.u = ui.value; });
     const t = field('New time', 'time', 'vf-basal-t'); const tiI = t.querySelector('input'); tiI.value = st.basal.time; tiI.addEventListener('change', () => { st.basal.time = tiI.value; });
     row.append(u, t); wrap.appendChild(row);
+    wrap.appendChild(aimChips('basal'));
     wrap.appendChild(startChips('basal'));
     return wrap;
+  }
+  // what the change is for: taming Dip (lows), Spike (highs) or both. Left empty, Insights guesses from the direction.
+  const AIMS = [['dip', '🐰 Fewer lows (Dip)'], ['spike', '⚡ Fewer highs (Spike)'], ['both', '✨ Both']];
+  function aimChips (k) {
+    const box = el('div', 'chips vf-start'); box.appendChild(el('span', 'muted small', 'For:'));
+    for (const [v, t] of AIMS) {
+      const c = el('button', 'chip' + (st.aim[k] === v ? ' on' : ''), t); c.type = 'button'; c.setAttribute('aria-pressed', String(st.aim[k] === v));
+      c.addEventListener('click', () => { st.aim[k] = st.aim[k] === v ? undefined : v; paintSettings(); });
+      box.appendChild(c);
+    }
+    return box;
   }
   function startChips (k) {
     const box = el('div', 'chips vf-start'); box.appendChild(el('span', 'muted small', 'Starts:'));
@@ -244,14 +257,14 @@
       const val = rows.map((r) => ({ t: r.t, v: r.v })).filter((x, i, a) => i === 0 || x.v !== a[i - 1].v);
       const before = curSched(k);
       if (JSON.stringify(before.map((x) => [x.t, Number(x.v)])) === JSON.stringify(val.map((x) => [x.t, x.v]))) continue;
-      out.push({ kind: k, val, from: before, start: startDay(k) });
+      out.push({ kind: k, val, from: before, start: startDay(k), aim: st.aim[k] || '' });
     }
     if (st.open.basal) {
       const raw = String(st.basal.u).trim().replace(',', '.'); const u = raw === '' ? null : Number(raw);
       if (u != null && !(u > 0)) return 'Long-acting: the dose should be a number above 0.';
       const b = nowBasal();
       const val = { u: u != null ? u : b.u, time: st.basal.time || b.time };
-      if (val.u !== b.u || val.time !== b.time) out.push({ kind: 'basal', val, from: b, start: startDay('basal') });
+      if (val.u !== b.u || val.time !== b.time) out.push({ kind: 'basal', val, from: b, start: startDay('basal'), aim: st.aim.basal || '' });
     }
     return out;
   }
@@ -309,6 +322,7 @@
         fromVal: x.kind === 'basal' ? (timeOnly ? x.from.time || '' : x.from.u) : x.from, toVal: x.kind === 'basal' ? (timeOnly ? x.val.time : x.val.u) : x.val,
         window: '', reasons: ['Care team visit'], note: (x.who || 'Care team') + ' visit' + (x.kind === 'basal' && !timeOnly && x.val.time ? ' · new time ' + fmtTime(x.val.time) : ''),
         auto: false, applied: !!opts.applied, visitId: x.visitId || '', checkAt: at + 3 * DAY };
+      if (x.aim) { rec.aim = x.aim; rec.reasons.push(x.aim === 'dip' ? 'Fewer lows' : x.aim === 'spike' ? 'Fewer highs' : 'Fewer lows and highs'); }
       rec.notes = diffOf(x.kind, x.from, x.val).text + ' · from ' + rec.note;
       try { await C.apiPostTreatment(rec); } catch (e) { /* offline: the automatic logger catches it next time */ }
     }

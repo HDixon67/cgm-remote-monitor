@@ -279,13 +279,13 @@
     pin.addEventListener('click', () => { setChk(due._id, { pin: s.pin ? null : true, done: null }); renderCard(); });
     head.appendChild(pin);
     card.appendChild(head);
-    card.appendChild(el('p', 'muted small', due.from + ' → ' + due.to + (due.reasons.length ? ' · because: ' + due.reasons.join(', ') : '') + '. Did it help?'));
+    card.appendChild(el('p', 'muted small', 'Did it help?' + (due.reasons.length ? ' You changed it because: ' + due.reasons.join(', ') + '.' : '')));
     const row = el('div', 'tune-btns');
-    const see = el('button', 'btn primary slim', 'See before vs after'); see.type = 'button';
-    see.addEventListener('click', () => { if (window.CGMHubExplore && window.CGMHubExplore.focusChange) window.CGMHubExplore.focusChange(due); });
-    const why = el('button', 'btn slim', '🔬 Spikes & dips'); why.type = 'button';
-    const whyBox = el('div', 'why-evidence'); whyBox.hidden = true;
-    why.addEventListener('click', () => { whyBox.hidden = !whyBox.hidden; if (!whyBox.hidden && window.CGMHubWhy) window.CGMHubWhy.renderCompare(whyBox, due); });
+    // each single change inside (per time block / setting), with how it's going; tap for the details
+    const rows = el('div', 'imp-home'); rows.dataset.impCid = due._id;
+    if (window.CGMHubImpact) window.CGMHubImpact.homeRows(due._id, rows);
+    const see = el('button', 'btn primary slim', 'All changes'); see.type = 'button';
+    see.addEventListener('click', () => { if (window.CGMHubImpact) window.CGMHubImpact.openTab(); });
     const later = el('button', 'btn slim', '⏰ Remind me later'); later.type = 'button';
     const laterBox = el('div', 'chips chg-later'); laterBox.hidden = true;
     for (const [d, t] of [[1, 'Tomorrow'], [3, 'In 3 days'], [7, 'In a week'], [14, 'In 2 weeks']]) {
@@ -301,7 +301,8 @@
     later.addEventListener('click', () => { laterBox.hidden = !laterBox.hidden; });
     const ok = el('button', 'btn slim', s.pin ? 'Done (unpin)' : 'Done'); ok.type = 'button';
     ok.addEventListener('click', () => { setChk(due._id, { done: true, pin: null, snooze: null }); renderCard(); });
-    row.append(see, why, later, ok); card.appendChild(row); card.appendChild(laterBox); card.appendChild(whyBox);
+    card.appendChild(rows);
+    row.append(see, later, ok); card.appendChild(row); card.appendChild(laterBox);
     return card;
   }
   // from the Settings history: bring a check-in back to Home
