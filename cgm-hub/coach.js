@@ -37,6 +37,10 @@
     '',
     'Looking things up: the data below is only a summary. You can see everything else in the app with look_up: nutrients vs their targets (lowest first), meals, glucose stats by time of day for up to 90 days, lows, sleep / steps / heart rate / workouts, mood, meds and supplements, their cycle, settings history and care team visits. Before saying you can\'t see something, look it up. Pick the fewest days that answer the question (7 for "this week", 14 by default). You can call it more than once.',
     '',
+    'Spike and Dip talking: when they ask Spike or Dip something, or the message says to let them talk, start with that character\'s line(s) in a block that begins with "@Spike:" or "@Dip:" on its own line, in their voice (Spike: cheeky, smug, sneaky; Dip: sleepy, yawning, wants juice), one or two lines, no advice. Then a line "@Lumi:" and continue as yourself. Only Lumi gives advice.',
+    '',
+    'Tags for Insights: after you explain why a spike or dip probably happened, call suggest_tags with the reasons your look at their data supports (at most 4). It shows a card; they tap to save the tags, which then count in Insights → Patterns. Never say tags are saved unless they tapped Save.',
+    '',
     'Logging food: when they send a food photo, or say what they are eating or just ate, call propose_food_log with each item and your best gram estimate. Match their saved foods first: if you see couscous and they have a saved couscous, use its id, because that is the brand they usually eat. Then write 1–3 short lines (total carbs and how sure you are). The tool only shows a card; they tap to add it to their food log, check the amounts, and get insulin from the bolus calculator. Never say the food is logged unless they tapped Add.',
   ].join('\n');
 
@@ -329,7 +333,41 @@
     return html;
   }
 
-  const api = { buildContext, renderMd, savedFoodList, toBasketItems, lookup, SYSTEM, MODELS, FOOD_TOOL, LOOKUP_TOOL, TOPICS };
+  // reasons someone can tag a spike / dip with (why.js labels them; the Scientist lab offers the same ones)
+  const TAG_KEYS = ['stress', 'sick', 'alcohol', 'atemore', 'ateless', 'unlogged', 'latebolus', 'nobolus', 'stacked', 'rebound', 'exercise', 'sleep', 'highfat', 'veggies', 'sensorerr', 'unknown'];
+  const TAG_TOOL = {
+    name: 'suggest_tags',
+    description: 'Offer tags for their most recent spike or dip so it counts in Insights → Patterns. Shows a card with the tags pre-picked; they can untick any and tap Save. Keys: stress, sick, alcohol, atemore (ate extra), ateless (ate less than dosed for), unlogged (forgot to log something), latebolus (bolus after eating), nobolus (no bolus with the meal), stacked (extra insulin on board), rebound (after a low treatment), exercise, sleep (short sleep), highfat (high-fat meal), veggies (veggies first), sensorerr (sensor error / compression), unknown (nothing they can think of).',
+    strict: true,
+    input_schema: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['kind', 'tags', 'reason'],
+      properties: {
+        kind: { type: 'string', enum: ['spike', 'dip'] },
+        tags: { type: 'array', items: { type: 'string', enum: TAG_KEYS } },
+        reason: { type: 'string', description: 'One short line: why these tags, from their data' },
+      },
+    },
+  };
+
+  // "@Spike:" / "@Dip:" / "@Lumi:" blocks → [{who, text}] so Spike and Dip get their own bubble
+  const VOICE = /^[ \t]*(?:\*\*)?@?(Spike|Dip|Lumi)(?:\*\*)?:(?:\*\*)?[ \t]*/;
+  function splitVoices (text) {
+    const out = [];
+    let cur = { who: 'Lumi', text: '' };
+    for (const line of String(text || '').split('\n')) {
+      const m = line.match(VOICE);
+      if (m && (m[0].includes('@') || out.length === 0 && !cur.text.trim())) {
+        if (cur.text.trim()) out.push(cur);
+        cur = { who: m[1], text: line.slice(m[0].length) };
+      } else cur.text += (cur.text ? '\n' : '') + line;
+    }
+    if (cur.text.trim() || !out.length) out.push(cur);
+    return out.map((x) => ({ who: x.who, text: x.who === 'Lumi' ? x.text.trim() : x.text.trim().replace(/^\*+|\*+$/g, '').replace(/^"|"$/g, '') }));
+  }
+
+  const api = { buildContext, renderMd, savedFoodList, toBasketItems, lookup, splitVoices, SYSTEM, MODELS, FOOD_TOOL, LOOKUP_TOOL, TAG_TOOL, TAG_KEYS, TOPICS };
   if (typeof module !== 'undefined' && module.exports) { module.exports = api; return; }
 
   // ---------- browser ----------
@@ -500,7 +538,7 @@
     }
     content.push({ type: 'text', text });
     const owed = pendingResults; pendingResults = [];
-    content.unshift(...owed.map((r) => ({ type: 'tool_result', tool_use_id: r.id, is_error: !!r.error, content: r.error || (r.added ? 'They tapped Add: these foods are now in their food log.' : 'Shown as a card. They have not added it.') })));
+    content.unshift(...owed.map((r) => ({ type: 'tool_result', tool_use_id: r.id, is_error: !!r.error, content: r.error || (r.kind === 'tags' ? (r.added ? 'They tapped Save: the tags are saved to Insights.' : 'Shown as a card. They have not saved the tags.') : r.added ? 'They tapped Add: these foods are now in their food log.' : 'Shown as a card. They have not added it.') })));
     const p = document.createElement('p'); p.textContent = shown || text; ub.appendChild(p);
     history.push({ role: 'user', content });
     let added = 1;
@@ -517,6 +555,7 @@
       for (let round = 0; round < 5; round++) {
         const textEl = document.createElement('div'); textEl.className = 'co-text'; ab.appendChild(textEl);
         let part = '';
+        const voices = [];
         const stream = cl.messages.stream({
           model: m.id,
           max_tokens: 8000,
@@ -526,19 +565,19 @@
             { type: 'text', text: SYSTEM },
             { type: 'text', text: 'Their data (from the app, at the start of this chat):\n' + snapshot },
           ],
-          tools: [FOOD_TOOL, LOOKUP_TOOL],
+          tools: [FOOD_TOOL, LOOKUP_TOOL, TAG_TOOL],
           messages: history,
         });
         stream.on('text', (delta) => {
           const t = ab.querySelector('.co-typing'); if (t) t.remove();
-          part += delta; got += delta; textEl.innerHTML = renderMd(part); ab.scrollIntoView({ block: 'end' });
+          part += delta; got += delta; paint(ab, textEl, voices, part); ab.scrollIntoView({ block: 'end' });
         });
         const final = await stream.finalMessage();
         history.push({ role: 'assistant', content: final.content }); // unchanged, thinking blocks included
         if (final.stop_reason === 'refusal') { if (!part) { got = got || 'I can’t help with that one. Try asking another way.'; textEl.innerHTML = renderMd(got); } break; }
         const uses = final.content.filter((b) => b.type === 'tool_use');
         const looks = uses.filter((u) => u.name === 'look_up');
-        const cards = uses.filter((u) => u.name !== 'look_up').map((u) => foodCard(ab, u));
+        const cards = uses.filter((u) => u.name !== 'look_up').map((u) => (u.name === 'suggest_tags' ? tagCard(ab, u) : foodCard(ab, u)));
         if (final.stop_reason === 'max_tokens') { ab.insertAdjacentHTML('beforeend', '<p class="muted small">(Cut off. Ask “keep going” for the rest.)</p>'); break; }
         if (!looks.length) break;
         // look things up, then let Lumi keep going with the answers
@@ -550,7 +589,7 @@
           try { results.push({ type: 'tool_result', tool_use_id: u.id, content: await runLookup(u.input) }); } catch (e) { results.push({ type: 'tool_result', tool_use_id: u.id, is_error: true, content: 'Could not load that data: ' + ((e && e.message) || 'error') }); }
         }
         // food cards from the same turn get their answer now (the next turn needs every result)
-        for (const r of cards) { pendingResults.splice(pendingResults.indexOf(r), 1); results.push({ type: 'tool_result', tool_use_id: r.id, is_error: !!r.error, content: r.error || 'Shown as a card. They have not added it yet.' }); }
+        for (const r of cards) { pendingResults.splice(pendingResults.indexOf(r), 1); results.push({ type: 'tool_result', tool_use_id: r.id, is_error: !!r.error, content: r.error || (r.kind === 'tags' ? 'Shown as a card. They have not saved the tags yet.' : 'Shown as a card. They have not added it yet.') }); }
         history.push({ role: 'user', content: results });
       }
       const t = ab.querySelector('.co-typing'); if (t) t.remove();
@@ -564,6 +603,64 @@
     } finally {
       busy = false; $('co-send').disabled = false;
     }
+  }
+
+  // Spike / Dip lines go in their own bubble just above Lumi's
+  function paint (ab, textEl, voices, part) {
+    const segs = splitVoices(part);
+    let vi = 0;
+    const lumi = [];
+    for (const sg of segs) {
+      if (sg.who === 'Lumi') { lumi.push(sg.text); continue; }
+      let vb = voices[vi];
+      if (!vb || vb.dataset.who !== sg.who) {
+        if (vb) vb.remove();
+        vb = document.createElement('div');
+        vb.className = 'co-msg co-ai co-' + sg.who.toLowerCase();
+        vb.dataset.who = sg.who;
+        ab.parentNode.insertBefore(vb, ab);
+        voices[vi] = vb;
+      }
+      vb.innerHTML = '<b class="co-who">' + sg.who + '</b>' + renderMd(sg.text);
+      vi++;
+    }
+    voices.splice(vi).forEach((v) => v.remove());
+    textEl.innerHTML = renderMd(lumi.join('\n\n'));
+  }
+
+  // the "tag this spike for Insights" card for a suggest_tags call
+  function tagCard (ab, use) {
+    const r = { id: use.id, added: false, error: null, kind: 'tags' };
+    pendingResults.push(r);
+    const J = window.CGMHubJourney, W = window.CGMHubWhy;
+    const inp = use.input || {};
+    const kind = inp.kind === 'dip' ? 'dip' : 'spike';
+    const picks = new Set((inp.tags || []).filter((k) => TAG_KEYS.includes(k)));
+    if (!J || !J.tagLatest || !W) { r.error = 'Tagging is not available in this app version.'; return r; }
+    if (!J.latestSwing(kind)) { r.error = 'No ' + kind + ' in the last 12 hours to tag.'; return r; }
+    const card = document.createElement('div'); card.className = 'co-tags';
+    const h = document.createElement('b'); h.textContent = '🏷️ Tag this ' + kind + ' for Insights'; card.appendChild(h);
+    if (inp.reason) { const w = document.createElement('div'); w.className = 'why muted'; w.textContent = inp.reason; card.appendChild(w); }
+    const chips = document.createElement('div'); chips.className = 'chips';
+    const keys = Array.from(new Set(Array.from(picks).concat(kind === 'spike' ? ['stress', 'atemore', 'unlogged'] : ['ateless', 'exercise', 'unlogged']))).slice(0, 7);
+    for (const k of keys) {
+      const l = W.labelOf(k);
+      const c = document.createElement('button'); c.type = 'button'; c.className = 'chip' + (picks.has(k) ? ' on' : ''); c.textContent = l[0] + ' ' + l[1];
+      c.setAttribute('aria-pressed', String(picks.has(k)));
+      c.addEventListener('click', () => { if (picks.has(k)) picks.delete(k); else picks.add(k); c.classList.toggle('on', picks.has(k)); c.setAttribute('aria-pressed', String(picks.has(k))); });
+      chips.appendChild(c);
+    }
+    card.appendChild(chips);
+    const btn = document.createElement('button'); btn.type = 'button'; btn.className = 'btn primary slim'; btn.textContent = '💾 Save tags';
+    btn.addEventListener('click', async () => {
+      btn.disabled = true;
+      const ok = await J.tagLatest(kind, Array.from(picks));
+      if (ok) { r.added = true; btn.textContent = '✓ Saved to Insights'; chips.querySelectorAll('button').forEach((b) => { b.disabled = true; }); }
+      else { btn.disabled = false; btn.textContent = 'Could not save. Try again'; }
+    });
+    card.appendChild(btn);
+    ab.appendChild(card);
+    return r;
   }
 
   // the one-tap "add to food log" card for a propose_food_log call

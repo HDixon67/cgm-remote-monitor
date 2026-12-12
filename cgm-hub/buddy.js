@@ -16,6 +16,16 @@
   // d: { mg, dir, stale, ageMin, low, high (mg/dL), alert: {kind, mins} | null, hour, recent: [{t, mg}] newest first, now, fmt,
   //      delta5 (mg/dL per 5 min, optional), iob (u), dose: {mins, u} last rapid insulin (optional), treat: {mins, g} last low treat (optional) }
   function pick (d) {
+    const p = pickRaw(d);
+    if (!p) return p;
+    const i = p.text.indexOf(' → ');
+    p.say = i < 0 ? p.text : p.text.slice(0, i);
+    p.next = i < 0 ? '' : p.text.slice(i + 3);
+    if (/-dosed$/.test(p.state)) p.badge = '💉 Already corrected';
+    if (/-treated$/.test(p.state)) p.badge = '🧃 Already treated';
+    return p;
+  }
+  function pickRaw (d) {
     if (!d || d.mg == null) return null;
     const fmt = d.fmt || ((mg) => String(Math.round(mg)));
     const v = fmt(d.mg);
@@ -34,35 +44,35 @@
     if (d.stale) return L('stale', 'lumi-face', `I can’t see a new reading for ${d.ageMin} min. → Check your sensor and phone are close together.`);
     if (d.mg < URGENT_LOW) {
       return treated
-        ? D('urgentlow-treated', 'dip-urgent', `Still really low (${v}), but you had ${munch}. → Give it 15 min. Still under 3.0 then? Have another 15 g.`, { urgent: true })
+        ? D('urgentlow-treated', 'dip-urgent', `Still really low (${v}), but help is on the way. → You had ${munch}. Give it 15 min. Still under 3.0 then? Have another 15 g.`, { urgent: true })
         : D('urgentlow', 'dip-urgent', `Zzz… you’re really low (${v}). → 15 g fast carbs NOW, recheck in 15 min. Get help if you need it.`, { urgent: true });
     }
     if (d.mg < d.low) {
       return treated
-        ? D('low-treated', 'dip-face', `Nom… thanks for the ${Math.round(d.treat.g)} g 🧃 (${ago(d.treat.mins)}) → Give it 15 min before eating more, then recheck.`)
+        ? D('low-treated', 'dip-face', `Nom… thanks for the juice 🧃 → You had ${munch}. Give it 15 min before eating more, then recheck.`)
         : D('low', 'dip-face', `Feeling sleepy? You’re low (${v}). → 15 g fast carbs 🧃, recheck in 15 min.`);
     }
     if (d.alert && d.alert.kind === 'low') return D('soonlow', 'dip-wave', `I’m on my way… could be low in ~${d.alert.mins} min. → A small snack now can stop me.`);
     if (d.mg > URGENT_HIGH) {
       return dosed
-        ? S('urgenthigh-dosed', 'spike-panic', `Still way up at ${v}… but you already zapped me (${zap}). → Don’t stack. Water, and check ketones if you feel sick.`, { urgent: true })
+        ? S('urgenthigh-dosed', 'spike-panic', `Still way up at ${v}… but you already zapped me 😤 → You gave ${zap}. Don’t stack. Water, and check ketones if you feel sick.`, { urgent: true })
         : S('urgenthigh', 'spike-panic', `WHOA, I’m way up at ${v}! → Drink water, check ketones if you feel sick. Correction: use the calculator.`, { urgent: true });
     }
     if (d.mg > d.high) {
       if (dosed && falling) return S('high-dosed', 'spike-tamed', `Ugh, that ${r1(d.dose.u)}u is working… I’m sliding down from ${v} 😤 → You’ve already done this. Give it time.`);
-      if (dosed) return S('high-dosed', 'spike-face', `Hehe, I snuck in at ${v}… but you already zapped me (${zap}). I should come down soon 😤 → Don’t stack: recheck in ~1 h.`);
+      if (dosed) return S('high-dosed', 'spike-face', `Hehe, I snuck in at ${v}… but you zapped me. I should come down soon 😤 → You gave ${zap}. Don’t stack: recheck in ~1 h.`);
       if (falling) return S('high-falling', 'spike-tamed', `I snuck in at ${v}, but I’m slipping back down… → Keep an eye on it. Water helps.`);
       return S('high', 'spike-face', `Hehe, I snuck in at ${v}! 😜 → A walk or water helps. Correction: use the calculator.`);
     }
     if (d.alert && d.alert.kind === 'high') {
       return dosed
-        ? S('soonhigh-dosed', 'spike-wave', `I’m trying to sneak up, but your insulin’s on me (${zap}). → Probably nothing to do. Just watch.`)
+        ? S('soonhigh-dosed', 'spike-wave', `I’m trying to sneak up, but your insulin’s on me 😤 → You gave ${zap}. Probably nothing to do. Just watch.`)
         : S('soonhigh', 'spike-wave', `Hi! I’ll be here in ~${d.alert.mins} min 👋 → Did that food get a bolus?`);
     }
     // getting close to a line (and heading for it)
     if (d.mg >= d.high - 18 && rising) {
       return dosed
-        ? S('nearhigh-dosed', 'spike-wave', `Psst… I’m creeping up (${v} ↗), but your insulin’s working (${zap}). → Just watch for now.`)
+        ? S('nearhigh-dosed', 'spike-wave', `Psst… I’m creeping up (${v} ↗), but your insulin’s on me. → You gave ${zap}. Just watch for now.`)
         : S('nearhigh', 'spike-wave', `Psst… I’m sneaking up (${v} ↗) 👀 → Did that food get a bolus? A short walk can stop me.`);
     }
     if (d.mg <= d.low + 14 && falling) return D('nearlow', 'dip-wave', `Yawn… I’m creeping closer (${v} ↘). → A few grams of fast carbs now can stop me.`);
@@ -125,10 +135,10 @@
       if (iobTxt) why.push('⏳ ' + iobTxt);
       if (cobTxt) why.push('🍽️ ' + cobTxt);
       tips.push('Don’t stack doses: give the insulin time to work');
-      tips.push('Rapid insulin does most of its work in 1–2 h. Recheck in about an hour');
+      tips.push('Rapid insulin does most of its work in 1–2 h. Set a 1-hour recheck');
       tips.push('A short walk or a glass of water can help it along');
       if (st.startsWith('urgent')) tips.push('Check ketones if you feel sick, or if it stays this high');
-      actions = ['walk', 'water', 'chat'];
+      actions = ['remind60', 'walk', 'water', 'chat'];
     } else if (st === 'high' || st === 'urgenthigh' || st === 'high-falling') {
       title = st === 'high-falling' ? 'Spike’s already leaving' : st === 'urgenthigh' ? 'Spike’s way up' : 'Spike snuck in';
       if (iobTxt) why.push('💉 ' + iobTxt); else why.push('💉 No rapid insulin on board');
@@ -138,7 +148,7 @@
       tips.push('A 10–15 min walk helps bring it down');
       tips.push('Drink some water');
       if (st === 'urgenthigh') tips.push('Check ketones if you feel sick, or if it stays this high');
-      actions = st === 'high-falling' ? ['water', 'walk', 'chat'] : ['calc', 'walk', 'water', 'chat'];
+      actions = st === 'high-falling' ? ['remind60', 'water', 'walk', 'chat'] : ['calc', 'remind60', 'walk', 'water', 'chat'];
     } else if (st === 'soonhigh' || st === 'nearhigh') {
       title = 'Spike’s sneaking up';
       if (iobTxt) why.push('💉 ' + iobTxt); else why.push('💉 No rapid insulin on board');
@@ -160,15 +170,17 @@
     return { title, why, tips, actions };
   }
 
-  // chat starters for the "What now?" sheet: one for Lumi, one in the character's own voice
+  // chat starter for the "What now?" sheet: Spike / Dip talk first, then Lumi sums up and offers tags for Insights
   function chatPrompts (p, v) {
     if (!p) return [];
     const hi = p.mood === 'spike' || /high/.test(p.state || '');
-    const what = hi ? 'go high' : 'go low';
-    const out = [{ label: '💬 Ask Lumi why', shown: `Why did I ${what}, and what should I watch for?`, text: `${p.who === 'Lumi' ? 'Heads up' : p.who + ' showed up'}: I’m at ${v}. Why did I ${what} just now, and what should I watch for next time? Look at my recent food, insulin, activity and patterns.` }];
-    if (p.who === 'Spike') out.push({ label: '😜 Let Spike explain', shown: 'Spike, how did you sneak in?', text: `Spike showed up (I’m at ${v}). Start with one or two cheeky lines as Spike about sneaking in, then as Lumi explain the likely reason and what to watch for next time. No insulin doses.` });
-    if (p.who === 'Dip') out.push({ label: '🐰 Let Dip explain', shown: 'Dip, why are you here?', text: `Dip showed up (I’m at ${v}). Start with one or two sleepy lines as Dip about showing up, then as Lumi explain the likely reason and what to watch for next time. No insulin doses.` });
-    return out;
+    const what = hi ? 'spike' : 'dip';
+    if (p.who === 'Lumi') return [{ label: '💬 Ask Lumi', shown: 'What’s going on right now?', text: `I’m at ${v}. What’s going on, and what should I watch for? Look at my recent food, insulin and activity.` }];
+    return [{
+      label: p.who === 'Spike' ? '😜 Chat with Spike & Lumi' : '🐰 Chat with Dip & Lumi',
+      shown: p.who === 'Spike' ? 'Spike, how did you sneak in?' : 'Dip, why are you here?',
+      text: `${p.who} showed up (I’m at ${v}). Let ${p.who} talk first (in a @${p.who}: block, one or two lines). Then, as Lumi: a short overview of my day or evening so far, the most likely reasons for this ${what} from my data, and what to watch for. Then offer tags for this ${what} with suggest_tags so it counts in my Insights. No insulin doses.`,
+    }];
   }
 
   const api = { pick, recs, chatPrompts, URGENT_LOW, URGENT_HIGH };
@@ -240,10 +252,11 @@
     const img = C.$('buddy-img');
     if (img.getAttribute('src') !== 'img/' + p.img + '.webp') img.src = 'img/' + p.img + '.webp';
     C.$('buddy-who').textContent = p.who;
-    C.$('buddy-text').textContent = p.text;
+    C.$('buddy-text').textContent = p.mood === 'lumi' ? p.text : p.say; // Spike / Dip: just the heads-up; the steps live in the sheet
+    const bd = C.$('buddy-badge'); if (bd) { bd.hidden = !p.badge; bd.textContent = p.badge || ''; }
     const q = r ? questState(p, r) : null;
     const tag = C.$('buddy-quest');
-    if (tag) { tag.hidden = !q; if (q) tag.textContent = q.done.length >= r.tips.length ? '✅ Quest done' : '🗺️ What now? ' + q.done.length + '/' + r.tips.length; }
+    if (tag) { tag.hidden = !q; if (q) tag.textContent = q.done.length >= r.tips.length ? '✅ Quest done' : '🗺️ What now?' + (q.done.length ? ' ' + q.done.length + '/' + r.tips.length : ''); }
     box.setAttribute('aria-label', p.who + ' says: ' + p.text + '. Tap to ' + (r ? 'see what to do' : 'chat with Lumi'));
     if (p.img !== lastKey) { box.classList.remove('pop'); void box.offsetWidth; box.classList.add('pop'); lastKey = p.img; }
   }
@@ -271,6 +284,10 @@
         const native = window.CGMHubLowTreat ? await window.CGMHubLowTreat.recheck() : false;
         HS.toast(native ? '⏳ 15-minute timer started in your Clock app' : '⏳ I’ll remind you in 15 minutes (keep Glyco Quest open)'); HS.close();
       }),
+      remind60: () => btn('⏰ Recheck in 1 h', '', async () => {
+        const native = window.CGMHubLowTreat ? await window.CGMHubLowTreat.recheck(60, 'An hour since Spike showed up: how’s your number?') : false;
+        HS.toast(native ? '⏰ 1-hour timer started in your Clock app' : '⏰ I’ll remind you in 1 h (keep Glyco Quest open)'); HS.close();
+      }),
       calc: () => btn('🧮 Calculator', 'primary', () => { HS.close(); C.go('calc'); }),
       walk: () => btn('🚶 Log a walk', '', log('activity')),
       water: () => btn('💧 Log water', '', log('water')),
@@ -279,7 +296,9 @@
     HS.sheet(r.title, (c) => {
       const head = el('div', 'wn-head ' + p.mood);
       const im = el('img'); im.src = 'img/' + p.img + '.webp'; im.alt = p.who; head.appendChild(im);
-      head.appendChild(el('div', 'wn-say', p.text.split(' → ')[0]));
+      const say = el('div', 'wn-say'); say.appendChild(el('div', null, p.say));
+      if (p.next) say.appendChild(el('b', 'wn-next', '→ ' + p.next));
+      head.appendChild(say);
       c.appendChild(head);
       if (r.why.length) { const ul = el('ul', 'hs-why'); r.why.forEach((w) => ul.appendChild(el('li', null, w))); c.appendChild(ul); }
       // the mini quest

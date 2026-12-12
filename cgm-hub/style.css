@@ -1860,7 +1860,7 @@ div.ix-rank-row { cursor: default; }
 .gq-look .grow { flex: 1; font-weight: 600; }
 
 /* Glyco Quest: "What now?" sheet behind the buddy */
-.buddy-quest { align-self: flex-start; margin-top: 4px; padding: 2px 8px; border-radius: 999px; font-size: .74rem; font-weight: 700; background: color-mix(in srgb, var(--bd) 14%, transparent); color: var(--bd); }
+.buddy-quest, .buddy-badge { padding: 2px 8px; border-radius: 999px; font-size: .74rem; font-weight: 700; background: color-mix(in srgb, var(--bd) 14%, transparent); color: var(--bd); }
 .wn-head { display: flex; align-items: center; gap: 10px; margin: 4px 0 10px; }
 .wn-head img { width: 64px; height: 64px; flex: none; object-fit: contain; }
 .wn-say { flex: 1; padding: 8px 12px; border-radius: 14px; background: color-mix(in srgb, var(--gq-lumi) 10%, var(--card)); line-height: 1.35; }
@@ -1880,3 +1880,31 @@ div.ix-rank-row { cursor: default; }
 .cal-gone summary { cursor: pointer; padding: 4px 0; }
 .cal-marked .grow { text-decoration: line-through; opacity: .6; }
 .cal-marked.skip .grow { text-decoration: none; font-style: italic; }
+
+/* quick heads-up: one line from Spike / Dip, chips underneath; details live in the What now? sheet */
+.buddy img { width: 60px; height: 60px; }
+.buddy-say { font-size: .95rem; }
+.buddy-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+.buddy-chips:empty, .buddy-chips:not(:has(> :not([hidden]))) { display: none; }
+.buddy-badge { background: color-mix(in srgb, var(--gq-lumi) 16%, transparent); color: var(--gq-lumi); }
+.wn-next { display: block; margin-top: 4px; font-size: .88rem; }
+/* chat: Spike / Dip get their own bubble */
+.co-voice { display: flex; gap: 8px; align-items: flex-start; margin: 0 0 8px; padding: 8px 10px; border-radius: 14px; }
+.co-voice img { width: 40px; height: 40px; flex: none; object-fit: contain; }
+.co-voice b { display: block; font-size: .8rem; }
+.co-voice.spike { background: color-mix(in srgb, var(--gq-spike) 16%, var(--card)); }
+.co-voice.spike b { color: var(--gq-spike); }
+.co-voice.dip { background: color-mix(in srgb, var(--gq-dip) 14%, var(--card)); }
+.co-voice.dip b { color: var(--gq-dip); }
+.co-voice p { margin: 0; }
+.co-tags { margin-top: 10px; padding: 10px 12px; border-radius: 14px; border: 1px solid color-mix(in srgb, var(--gq-lumi) 40%, transparent); background: var(--card); }
+.co-tags .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+.co-tags .why { font-size: .85rem; }
+.co-ai.co-spike, .co-ai.co-dip { max-width: 80%; }
+.co-ai.co-spike { background: color-mix(in srgb, var(--gq-spike) 16%, var(--card)); border-color: color-mix(in srgb, var(--gq-spike) 45%, transparent); }
+.co-ai.co-dip { background: color-mix(in srgb, var(--gq-dip) 13%, var(--card)); border-color: color-mix(in srgb, var(--gq-dip) 40%, transparent); }
+.co-ai.co-spike::before { background-image: url("img/spike-face.webp"); }
+.co-ai.co-dip::before { background-image: url("img/dip-face.webp"); }
+.co-who { display: block; font-size: .78rem; margin-bottom: 2px; }
+.co-spike .co-who { color: var(--gq-spike); }
+.co-dip .co-who { color: var(--gq-dip); }

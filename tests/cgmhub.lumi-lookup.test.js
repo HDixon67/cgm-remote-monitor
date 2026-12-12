@@ -67,4 +67,11 @@ describe('Lumi look_up', function () {
     const out = Co.lookup('meals', base({ trs }));
     assert.ok(/Couscous, 54 g carbs, 9\.0? g protein|Couscous, 54 g carbs, 9 g protein/.test(out) && /5 u insulin/.test(out) && !/Old/.test(out), out);
   });
+  it('splits Spike / Dip lines into their own bubble', function () {
+    const v = Co.splitVoices('@Spike:\n*"Surprise! I came anyway!"*\n@Lumi:\nAt 15.4 it is likely a rebound.');
+    assert.deepStrictEqual(v.map((x) => x.who), ['Spike', 'Lumi']);
+    assert.strictEqual(v[0].text, 'Surprise! I came anyway!');
+    assert.deepStrictEqual(Co.splitVoices('Just Lumi here. Spike: not a block').map((x) => x.who), ['Lumi']);
+    assert.ok(Co.TAG_TOOL.input_schema.properties.tags.items.enum.includes('rebound'));
+  });
 });

@@ -160,15 +160,18 @@
   });
 
   // save
-  async function recheck () {
+  // a re-check timer: 15 min after a low treat by default; the buddy also uses it for "recheck in 1 h" after a correction
+  async function recheck (mins, why) {
+    mins = Number(mins) || 15;
     const label = '🩸 Re-check your glucose (Glyco Quest)';
+    const said = mins >= 60 ? (mins / 60) + ' h' : mins + ' min';
     let native = false;
-    if (Timer) { try { await Timer.start({ seconds: 15 * 60, label }); native = true; } catch (e) { /* fall back */ } }
+    if (Timer) { try { await Timer.start({ seconds: mins * 60, label }); native = true; } catch (e) { /* fall back */ } }
     if (!native) setTimeout(() => {
-      try { if ('Notification' in window && Notification.permission === 'granted') new Notification('🩸 Re-check your glucose', { body: '15 minutes since your low treatment.' }); } catch (e) { /* ignore */ }
+      try { if ('Notification' in window && Notification.permission === 'granted') new Notification('🩸 Re-check your glucose', { body: why || (said + ' since your low treatment.') }); } catch (e) { /* ignore */ }
       try { if (navigator.vibrate) navigator.vibrate([300, 150, 300]); } catch (e) { /* ignore */ }
-      const tb = $('toasts'); if (tb) { const t = el('div', 'toast', '🩸 15 min: time to re-check'); tb.appendChild(t); setTimeout(() => t.remove(), 6000); }
-    }, 15 * 60 * 1000);
+      const tb = $('toasts'); if (tb) { const t = el('div', 'toast', '🩸 ' + said + ': time to re-check'); tb.appendChild(t); setTimeout(() => t.remove(), 6000); }
+    }, mins * 60 * 1000);
     return native;
   }
   $('lt-save').addEventListener('click', async () => {

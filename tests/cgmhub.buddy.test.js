@@ -49,7 +49,8 @@ describe('Glyco Quest buddy', function () {
   });
   it('Spike knows you already corrected (no stacking)', function () {
     const h = B.pick(base({ mg: 234, dose: { mins: 25, u: 1 }, iob: 0.8 }));
-    assert.strictEqual(h.state, 'high-dosed'); assert.ok(/already zapped me \(1u 25 min ago\)/.test(h.text));
+    assert.strictEqual(h.state, 'high-dosed'); assert.strictEqual(h.badge, '💉 Already corrected');
+    assert.ok(/zapped me/.test(h.say) && !/1u/.test(h.say), 'heads-up stays short'); assert.ok(/You gave 1u 25 min ago/.test(h.next));
     const r = B.recs(h, { iob: 0.8, dose: { mins: 25, u: 1 } });
     assert.ok(r.tips.some((t) => /Don’t stack/.test(t))); assert.ok(!r.actions.includes('calc'));
     assert.strictEqual(B.pick(base({ mg: 234, dose: { mins: 40, u: 1 }, iob: 0.6, delta5: -5 })).img, 'spike-tamed');
@@ -76,6 +77,7 @@ describe('Glyco Quest buddy', function () {
     }
     assert.strictEqual(B.recs(B.pick(base({ recent: steady(1) })), {}), null); // calm Lumi → tap opens the chat
     const cp = B.chatPrompts(B.pick(base({ mg: 234 })), '13.0 mmol/L');
-    assert.strictEqual(cp.length, 2); assert.ok(/as Spike/.test(cp[1].text));
+    assert.strictEqual(cp.length, 1); assert.ok(/@Spike:/.test(cp[0].text) && /suggest_tags/.test(cp[0].text));
+    assert.ok(B.recs(B.pick(base({ mg: 234, dose: { mins: 25, u: 1 }, iob: 0.8 })), {}).actions.includes('remind60'));
   });
 });
