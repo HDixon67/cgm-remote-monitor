@@ -3,11 +3,14 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>CGM Hub</title>
-  <meta name="description" content="A personal glucose dashboard, bolus calculator and logbook that reads from your Nightscout site.">
-  <meta name="theme-color" content="#1a1a19">
+  <title>Glyco Quest</title>
+  <meta name="description" content="Glyco Quest: a personal glucose dashboard, bolus calculator and logbook that reads from your Nightscout site.">
+  <meta name="theme-color" content="#f7fbf9">
+  <script>/* Glyco Quest look: Light (default), Dark or Match phone. Set before paint so there is no flash. */
+  (function () { var m = "light"; try { m = localStorage.getItem("gq.theme") || "light"; } catch (e) {} var d = m === "auto" ? (window.matchMedia && matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light") : m; document.documentElement.setAttribute("data-theme", d); })();</script>
   <link rel="manifest" href="manifest.webmanifest">
-  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="icon" href="img/favicon.png" type="image/png">
+  <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -16,6 +19,7 @@
     <!-- ============ HOME ============ -->
     <section class="view" id="view-home" data-view="home">
       <header class="hh-head">
+        <div class="gq-brand"><img src="img/lumi-face.webp" alt="" width="28" height="28"><span>Glyco Quest</span></div>
         <div class="hh-date" id="hh-date">&nbsp;</div>
         <button class="hh-hello" id="hh-hello" type="button" aria-label="Change the name in your greeting">Welcome!</button>
       </header>
@@ -31,11 +35,12 @@
           <div class="bg-unit"><span id="bg-delta"></span> <span class="unit-label"></span></div>
         </div>
       </div>
+      <button class="buddy" id="buddy" type="button" hidden aria-live="polite"><img id="buddy-img" alt="" width="72" height="72"><span class="buddy-say"><b id="buddy-who"></b><span id="buddy-text"></span></span></button>
       <button class="alert-banner" id="forecast-banner" type="button" hidden>
         <span class="ab-i" aria-hidden="true">ⓘ</span><span class="ab-t" id="forecast-text"></span><span class="ab-go" aria-hidden="true">›</span>
       </button>
       <div class="med-miss" id="med-miss" hidden aria-live="polite"></div>
-      <button class="coach-open" id="coach-open" type="button"><span class="co-ic" aria-hidden="true">💬</span><span class="grow"><b>Ask your coach</b><span class="muted small">What now? · Food photo · Any question</span></span><span aria-hidden="true">›</span></button>
+      <button class="coach-open" id="coach-open" type="button"><img class="co-ic" src="img/lumi-face.webp" alt="" width="44" height="44"><span class="grow"><b>Ask Lumi</b><span class="muted small">What now? · Food photo · Any question</span></span><span aria-hidden="true">›</span></button>
 
       <div class="chart-card">
         <div class="chart-head">
@@ -460,7 +465,7 @@
             </div>
             <label class="field"><span>Note (optional)</span><input type="text" id="sc-note" maxlength="140" placeholder="e.g. running high after breakfast all week"></label>
             <label class="field"><span>When</span><input type="datetime-local" id="sc-time"></label>
-            <label class="check" id="sc-apply-l"><input type="checkbox" id="sc-apply" checked> Use the new number in CGM Hub’s calculator too</label>
+            <label class="check" id="sc-apply-l"><input type="checkbox" id="sc-apply" checked> Use the new number in Glyco Quest’s calculator too</label>
             <div class="small b">🔔 Check if it helped</div>
             <div class="chips sc-chips" id="sc-check" role="radiogroup">
               <button class="chip" type="button" data-v="0">No reminder</button><button class="chip on" type="button" data-v="3">In 3 days</button><button class="chip" type="button" data-v="7">In 7 days</button>
@@ -673,6 +678,8 @@
 
     <section class="view" id="view-settings" data-view="settings" hidden>
       <h1 class="set-title">Settings</h1>
+      <div class="gq-look" id="gq-look"><span class="set-ic" aria-hidden="true">🎨</span><span class="grow">Look</span>
+        <div class="seg" role="group" aria-label="Look"><button type="button" data-theme-pick="light">☀️ Light</button><button type="button" data-theme-pick="dark">🌙 Dark</button><button type="button" data-theme-pick="auto">📱 Phone</button></div></div>
       <nav class="set-menu" id="set-menu" aria-label="Settings">
         <button class="set-row" type="button" data-setpage="connections"><span class="set-ic" aria-hidden="true">🔗</span><span class="grow">Connections</span><span class="set-go" aria-hidden="true">›</span></button>
         <button class="set-row" type="button" data-setpage="insulin"><span class="set-ic" aria-hidden="true">💉</span><span class="grow">Insulin &amp; BG Settings</span><span class="set-go" aria-hidden="true">›</span></button>
@@ -726,9 +733,9 @@
           </div>
         </details>
         <details class="set-sec" open>
-          <summary class="set-sec-h"><span class="set-ic" aria-hidden="true">💬</span><h2>Claude coach</h2><span class="set-chev" aria-hidden="true"></span></summary>
+          <summary class="set-sec-h"><span class="set-ic" aria-hidden="true">✨</span><h2>Lumi (Claude AI)</h2><span class="set-chev" aria-hidden="true"></span></summary>
           <div class="set-sec-b">
-            <p class="muted small">Chat with Claude about your numbers, and snap food for a carb estimate. Uses your own Anthropic API key, billed by Anthropic from your prepaid credit.</p>
+            <p class="muted small">Chat with Lumi (powered by Claude) about your numbers, and snap food for a carb estimate. Uses your own Anthropic API key, billed by Anthropic from your prepaid credit.</p>
             <ol class="small">
               <li>At <a href="https://console.anthropic.com" target="_blank" rel="noopener">console.anthropic.com</a>: Billing → add credit, then API keys → Create key.</li>
               <li>Paste the key here and tap Save. It’s stored on this phone only.</li>
@@ -740,7 +747,7 @@
                 <option value="sonnet">Sonnet 5.5: smarter, about 1–2¢ a message</option>
                 <option value="opus">Opus 5.5: smartest, about 3–5¢ a message</option>
               </select></label>
-            <p class="muted small">When you chat, your question plus a summary of your last 24 h of readings, 48 h of logs and your settings go to Anthropic to get an answer. The coach never gives insulin doses.</p>
+            <p class="muted small">When you chat, your question plus a summary of your last 24 h of readings, 48 h of logs and your settings go to Anthropic to get an answer. Lumi never gives insulin doses.</p>
             <button class="btn primary" id="set-claude-save" type="button">💾 Save &amp; test</button>
             <div class="notice" id="coach-msg" hidden></div>
           </div>
@@ -888,6 +895,7 @@
         <details class="set-sec" open>
           <summary class="set-sec-h"><span class="set-ic" aria-hidden="true">✨</span><h2>Quests, pet &amp; brief</h2><span class="set-chev" aria-hidden="true"></span></summary>
           <div class="set-sec-b">
+            <label class="check"><input type="checkbox" id="gq-buddy-toggle" checked> Show Spike, Dip &amp; Lumi on Home (they talk about your number)</label>
             <label class="check"><input type="checkbox" id="game-toggle"> Show my pet, XP and quests</label>
             <label class="check"><input type="checkbox" id="set-brief" checked> Show the ☀️ morning brief once each morning</label>
             <label class="check"><input type="checkbox" id="set-side-home"> Also show ✨ side quests on Home</label>
@@ -899,8 +907,8 @@
         <details class="set-sec" open>
           <summary class="set-sec-h"><span class="set-ic" aria-hidden="true">📱</span><h2>Home-screen widget</h2><span class="set-chev" aria-hidden="true"></span></summary>
           <div class="set-sec-b">
-            <p class="muted small">In the CGM Hub Android app: long-press your home screen → <b>Widgets</b> → <b>CGM Hub</b>, then drag it on. It shows your number, arrow, change, insulin on board and your top side quest or next med. The colour shows low, in range or high, and it greys out if the reading is old.</p>
-            <p class="muted small">It updates live while CGM Hub is open, and about every 15 minutes in the background. Android doesn’t allow widgets to refresh more often than that. Tap it to open the app and get the latest.</p>
+            <p class="muted small">In the Glyco Quest Android app: long-press your home screen → <b>Widgets</b> → <b>Glyco Quest</b>, then drag it on. It shows your number, arrow, change, insulin on board and your top side quest or next med. The colour shows low, in range or high, and it greys out if the reading is old.</p>
+            <p class="muted small">It updates live while Glyco Quest is open, and about every 15 minutes in the background. Android doesn’t allow widgets to refresh more often than that. Tap it to open the app and get the latest.</p>
           </div>
         </details>
         <details class="set-sec" open>
@@ -911,7 +919,7 @@
               <summary>One-time setup (Pushover)</summary>
               <ol>
                 <li>Install <b>Pushover</b> on your phone and create an account (30-day free trial, then a one-time purchase).</li>
-                <li>On <b>pushover.net</b>, copy your <b>User Key</b>. Then <b>Create an Application/API Token</b> (name it “CGM Hub”) and copy its <b>API Token</b>.</li>
+                <li>On <b>pushover.net</b>, copy your <b>User Key</b>. Then <b>Create an Application/API Token</b> (name it “Glyco Quest”) and copy its <b>API Token</b>.</li>
                 <li>In Northflank → project <b>nightcloud</b> → <b>Secrets</b> → <b>nightscout</b>, add <code>PUSHOVER_API_TOKEN</code> and <code>PUSHOVER_ALARM_KEY</code> (your User Key). Save.</li>
                 <li>Come back here and tap <b>Send a test</b>.</li>
               </ol>
@@ -929,7 +937,7 @@
           </div>
         </details>
       </div>
-      <p class="foot muted small">CGM Hub is a personal tool, not a medical device. Always double-check doses. Keep your Libre app alarms on.</p>
+      <p class="foot muted small">Glyco Quest is a personal tool, not a medical device. Always double-check doses. Keep your Libre app alarms on.</p>
     </section>
   </main>
 
@@ -941,9 +949,9 @@
     <button data-goto="settings"><span aria-hidden="true">⚙️</span>Settings</button>
   </nav>
 
-  <div class="modal" id="coach-modal" hidden role="dialog" aria-modal="true" aria-label="Coach chat">
+  <div class="modal" id="coach-modal" hidden role="dialog" aria-modal="true" aria-label="Chat with Lumi">
     <div class="modal-card co-card">
-      <div class="card-head"><h2>💬 Coach</h2><span class="grow"></span><button class="link" id="co-new" type="button">New chat</button><button class="link" id="co-close" type="button">Close</button></div>
+      <div class="card-head"><h2 class="co-title"><img src="img/lumi-face.webp" alt="" width="30" height="30">Lumi</h2><span class="grow"></span><button class="link" id="co-new" type="button">New chat</button><button class="link" id="co-close" type="button">Close</button></div>
       <div class="co-log" id="co-log" aria-live="polite"></div>
       <div class="co-chips">
         <button type="button" class="chip" data-ask="What now? Give me one clear next step based on my numbers right now.">🧭 What now?</button>
@@ -953,11 +961,11 @@
       </div>
       <div class="co-attach" id="co-attach" hidden></div>
       <form class="co-form" id="co-form">
-        <textarea id="co-input" rows="1" placeholder="Ask anything…" aria-label="Your message"></textarea>
+        <textarea id="co-input" rows="1" placeholder="Ask Lumi anything…" aria-label="Your message"></textarea>
         <button class="btn primary slim" id="co-send" type="submit">Send</button>
       </form>
       <input type="file" id="co-file" accept="image/*" hidden>
-      <p class="muted small co-foot">Coach can be wrong. It never gives insulin doses: use the calculator.</p>
+      <p class="muted small co-foot">Lumi can be wrong. She never gives insulin doses: use the calculator.</p>
     </div>
   </div>
 
@@ -1034,5 +1042,6 @@
   <script src="visits.js"></script>
   <script src="label.js"></script>
   <script src="coach.js"></script>
+  <script src="buddy.js"></script>
 </body>
 </html>

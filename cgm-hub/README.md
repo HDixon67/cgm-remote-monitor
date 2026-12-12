@@ -1,4 +1,6 @@
-# CGM Hub
+# Glyco Quest (formerly CGM Hub)
+
+Tame **Spike** (highs) and **Dip** (lows) with your buddy **Lumi**. On Home, the character who matches your number pops up and "talks" (Spike for highs, Dip for lows, Lumi when you're steady or after a win), always with a plain next step. Settings → 🎨 Look picks Light (default), Dark or Match phone. Art lives in `img/`.
 
 A personal phone web app that reads your Nightscout site and shows:
 

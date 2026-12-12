@@ -47,7 +47,7 @@ object WidgetRender {
         val date = p.getLong("date", 0L)
         if (sgv <= 0 || date <= 0L) {
             v.setTextViewText(R.id.w_bg, "--")
-            v.setTextViewText(R.id.w_sub, if (p.getString("url", null) == null) "Open CGM Hub once to connect" else "No reading yet")
+            v.setTextViewText(R.id.w_sub, if (p.getString("url", null) == null) "Open Glyco Quest once to connect" else "No reading yet")
             v.setInt(R.id.w_root, "setBackgroundResource", R.drawable.widget_bg_stale)
             return v
         }

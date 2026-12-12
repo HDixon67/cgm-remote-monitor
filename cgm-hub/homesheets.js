@@ -64,7 +64,7 @@
   async function remind () {
     if (!window.CGMHubLowTreat) return;
     const native = await window.CGMHubLowTreat.recheck();
-    toast(native ? '⏳ 15-minute timer started in your Clock app' : '⏳ I’ll remind you in 15 minutes (keep CGM Hub open)');
+    toast(native ? '⏳ 15-minute timer started in your Clock app' : '⏳ I’ll remind you in 15 minutes (keep Glyco Quest open)');
     close();
   }
   function reasons (info) {
@@ -359,7 +359,7 @@
     const d = preset || lastDip();
     const a0 = d ? d.start - 10 * MIN : Date.now() - 30 * MIN, b0 = d ? d.end + 10 * MIN : Date.now();
     open('📍 Mark a sensor error', (c) => {
-      c.appendChild(el('p', 'small', 'For compression lows (lying on your sensor) or readings that don’t match a finger-stick. They stay in Libre and Nightscout, but CGM Hub ignores them: they’re greyed out on the chart and left out of alerts, stats, the Scientist lab and patterns.'));
+      c.appendChild(el('p', 'small', 'For compression lows (lying on your sensor) or readings that don’t match a finger-stick. They stay in Libre and Nightscout, but Glyco Quest ignores them: they’re greyed out on the chart and left out of alerts, stats, the Scientist lab and patterns.'));
       const row = el('div', 'hs-split');
       const field = (label, val) => { const l = el('label', 'field'); l.appendChild(el('span', null, label)); const i = el('input'); i.type = 'datetime-local'; i.value = C.toLocalInput(new Date(val)); l.appendChild(i); row.appendChild(l); return i; };
       const fa = field('From', a0), fb = field('To', b0);

@@ -29,7 +29,7 @@
       savedAt: Date.now(),
     });
     if (C.S.demo) { try { localStorage.setItem(DEMO_KEY, JSON.stringify(body)); } catch (e) { /* ignore */ } return; }
-    await C.apiPostTreatment({ eventType: 'CGMHub Settings', created_at: new Date().toISOString(), enteredBy: 'CGM Hub', notes: 'CGM Hub reminder settings', cgmhub: body });
+    await C.apiPostTreatment({ eventType: 'CGMHub Settings', created_at: new Date().toISOString(), enteredBy: 'CGM Hub', notes: 'Glyco Quest reminder settings', cgmhub: body });
   }
 
   function timeInput (val, label) { const i = el('input'); i.type = 'time'; i.value = val || '09:00'; i.setAttribute('aria-label', label); return i; }

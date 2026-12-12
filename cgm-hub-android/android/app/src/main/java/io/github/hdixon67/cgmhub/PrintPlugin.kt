@@ -18,7 +18,7 @@ class PrintPlugin : Plugin() {
 
     @PluginMethod
     fun print(call: PluginCall) {
-        val name = call.getString("name") ?: "CGM Hub report"
+        val name = call.getString("name") ?: "Glyco Quest report"
         activity.runOnUiThread {
             try {
                 val pm = activity.getSystemService(Context.PRINT_SERVICE) as PrintManager

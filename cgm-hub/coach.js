@@ -18,13 +18,14 @@
   const SNAPSHOT_MAX_AGE = 20 * MIN;
 
   const SYSTEM = [
-    'You are the coach inside CGM Hub, a personal app for someone with type 1 diabetes who uses a Dexcom G7 CGM, Nightscout and injections. They live in Canada and use mmol/L unless the data says otherwise. They have ADHD.',
+    'You are Lumi, the buddy and coach inside Glyco Quest, a personal app for someone with type 1 diabetes who uses a Dexcom G7 CGM, Nightscout and injections. They live in Canada and use mmol/L unless the data says otherwise. They have ADHD.',
     '',
     'How to answer:',
     '- Short. Lead with the answer in one sentence, then at most 4 short bullets. End with one suggested next step when useful.',
     '- Plain words, warm and encouraging, no lectures or guilt. No tables, no headings.',
     '- Use their real numbers from the data below. Say when you are guessing or the data is thin.',
     '- Ask one short question back if you need something to answer well.',
+    '- You are Lumi (she/her): a gentle, glowing light-spirit buddy who keeps things steady. In the app, highs are a cheeky crystal-haired kid called Spike and lows a sleepy bunny-eared kid called Dip. Mention them lightly now and then for fun, but never let the playfulness soften safety advice.',
     '',
     'Safety rules (always):',
     '- Never tell them a number of insulin units to take, and never suggest changing carb ratio, sensitivity (ISF), basal or targets. For doses say "use the bolus calculator"; for setting changes say "worth checking with your diabetes team". You may explain how insulin on board, carbs or the calculator work.',
@@ -219,14 +220,14 @@
   }
 
   function friendlyError (e) {
-    if (e && e.nokey) return 'Add your Claude API key first: Settings → Connections → 💬 Claude coach.';
-    if (Anthropic && e instanceof Anthropic.AuthenticationError) return 'Claude said the API key didn’t work. Re-paste it in Settings → Connections → 💬 Claude coach.';
+    if (e && e.nokey) return 'Add your Claude API key first: Settings → Connections → ✨ Lumi.';
+    if (Anthropic && e instanceof Anthropic.AuthenticationError) return 'Claude said the API key didn’t work. Re-paste it in Settings → Connections → ✨ Lumi.';
     if (Anthropic && e instanceof Anthropic.PermissionDeniedError) return 'That API key isn’t allowed to use this model. Check it in the Claude Console.';
     if (Anthropic && e instanceof Anthropic.RateLimitError) return 'Too many messages at once. Wait a minute and try again.';
     if (Anthropic && e instanceof Anthropic.BadRequestError) return /credit/i.test(e.message || '') ? 'Your Claude credit has run out. Add credit in the Claude Console (Billing).' : 'Claude couldn’t take that request: ' + (e.message || 'bad request');
     if (Anthropic && e instanceof Anthropic.APIConnectionError) return 'Couldn’t reach Claude. Check your internet and try again.';
     if (Anthropic && e instanceof Anthropic.APIError) return 'Claude had a problem (' + (e.status || '?') + '). Try again in a moment.';
-    return 'Couldn’t load the coach. Check your internet and try again.';
+    return 'Couldn’t reach Lumi. Check your internet and try again.';
   }
 
   function gather () {
@@ -268,8 +269,8 @@
     $('co-log').innerHTML = '';
     const has = !!(C.S.claudeKey || '').trim();
     bubble('ai', has
-      ? '<p>Hi! I can see your readings, logs and settings. Ask me anything, or tap a button below.</p><p class="muted small">I never give insulin doses. Your bolus calculator does that.</p>'
-      : '<p>To chat, add your Claude API key in <b>Settings → Connections → 💬 Claude coach</b>.</p>');
+      ? '<p>Hi, I’m Lumi ✨ I can see your readings, logs and settings. Ask me anything, or tap a button below.</p><p class="muted small">I never give insulin doses. Your bolus calculator does that.</p>'
+      : '<p>To chat, add your Claude API key in <b>Settings → Connections → ✨ Lumi</b>.</p>');
     if (lowNow()) bubble('ai', '<p><b>⚠️ You’re low or dropping.</b> Treat first: about 15 g fast carbs, then recheck in 15 minutes.</p>', 'co-warn');
   }
 
@@ -438,7 +439,7 @@
     try {
       const cl = await getClient();
       await cl.messages.create({ model: modelOf().id, max_tokens: 1000, output_config: { effort: 'low' }, messages: [{ role: 'user', content: 'Reply with just: OK' }] });
-      C.showMsg(msg, '✅ Saved and working. Open 💬 Coach on Home.', 'ok');
+      C.showMsg(msg, '✅ Saved and working. Tap ✨ Ask Lumi on Home.', 'ok');
     } catch (e) { C.showMsg(msg, friendlyError(e), 'warn'); }
   }
 
@@ -473,7 +474,7 @@
       C.S.claudeKey = $('set-claude').value.trim();
       C.S.coachModel = $('set-coach-model').value;
       C.saveSettings();
-      if (C.S.claudeKey) testKey(); else C.showMsg('coach-msg', 'Cleared. The coach is off.', 'ok');
+      if (C.S.claudeKey) testKey(); else C.showMsg('coach-msg', 'Cleared. Lumi’s chat is off.', 'ok');
     });
   }
 

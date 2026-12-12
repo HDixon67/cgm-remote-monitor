@@ -114,7 +114,7 @@
   async function connect () {
     try { granted = !!(await Cal.request()).granted; } catch (e) { granted = false; }
     if (granted) { C.S.calOn = true; C.saveSettings(); cache = null; render(); renderSettings(); }
-    else card.appendChild(el('p', 'muted small', 'No permission. You can allow Calendar for CGM Hub in your phone’s Settings → Apps.'));
+    else card.appendChild(el('p', 'muted small', 'No permission. You can allow Calendar for Glyco Quest in your phone’s Settings → Apps.'));
   }
 
   // Settings switch

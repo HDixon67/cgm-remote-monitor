@@ -1,6 +1,6 @@
 {
   "appId": "io.github.hdixon67.cgmhub",
-  "appName": "CGM Hub",
+  "appName": "Glyco Quest",
   "webDir": "www",
   "server": {
     "url": "https://hdixon67.github.io/cgm-remote-monitor/",

@@ -225,7 +225,7 @@
     }
     for (const [log, foods] of enrich) {
       const raw = log.raw || {};
-      if (raw.nutrients && raw.nutritionFrom !== 'Cronometer') continue; // you added foods with full nutrition in CGM Hub: keep yours
+      if (raw.nutrients && raw.nutritionFrom !== 'Cronometer') continue; // you added foods with full nutrition in Glyco Quest: keep yours
       const m = mealOf({ start: log.t, meal: 0, source: foods[0].source, items: foods });
       const same = raw.nutritionFrom === 'Cronometer' && JSON.stringify(raw.nutrients) === JSON.stringify(m.nutrients);
       if (same) continue;
@@ -275,7 +275,7 @@
     if (!box) return;
     box.textContent = '';
     if (!native) {
-      box.appendChild(el('p', null, 'To sync steps, heart rate, sleep and workouts from Samsung Health / your Galaxy Watch, install the CGM Hub Android app (free, no Play Store):'));
+      box.appendChild(el('p', null, 'To sync steps, heart rate, sleep and workouts from Samsung Health / your Galaxy Watch, install the Glyco Quest Android app (free, no Play Store):'));
       const a = el('a', 'btn primary', '⬇️ Get the Android app'); a.href = RELEASE_URL; a.target = '_blank'; a.rel = 'noopener';
       box.appendChild(a);
       box.appendChild(el('p', 'muted small', 'Open the link on your phone, download cgm-hub.apk and open it. Allow your browser to install apps if Android asks.'));
@@ -291,11 +291,11 @@
     try { granted = await HC.grantedPermissions(); } catch (e) { /* ignore */ }
     const st = JSON.parse(localStorage.getItem(SYNC_KEY) || '{}');
     box.appendChild(el('p', null, granted.all ? '✅ Connected.' + (st.at ? ' Last sync ' + C.clockTime(st.at) + '.' : '') : (granted.granted && granted.granted.length ? 'Connected, but some data types are off.' : 'Not connected yet.')));
-    box.appendChild(el('p', 'muted small', 'In Samsung Health: Settings → Health Connect → allow it to share steps, heart rate, sleep and exercise. In Cronometer: Settings → Health Connect → turn on sharing nutrition. Then connect CGM Hub here and allow everything (including Nutrition).'));
+    box.appendChild(el('p', 'muted small', 'In Samsung Health: Settings → Health Connect → allow it to share steps, heart rate, sleep and exercise. In Cronometer: Settings → Health Connect → turn on sharing nutrition. Then connect Glyco Quest here and allow everything (including Nutrition).'));
     const fl = el('label', 'check');
     const fc = el('input'); fc.type = 'checkbox'; fc.checked = C.S.foodImport !== false;
     fc.addEventListener('change', () => { C.S.foodImport = fc.checked; C.saveSettings(); });
-    fl.append(fc, document.createTextNode(' 📥 Bring in meals from Cronometer (skips meals you already logged in CGM Hub)'));
+    fl.append(fc, document.createTextNode(' 📥 Bring in meals from Cronometer (skips meals you already logged in Glyco Quest)'));
     box.appendChild(fl);
     const b1 = el('button', 'btn primary', granted.all ? 'Change permissions' : '❤️ Connect Health Connect'); b1.type = 'button';
     b1.addEventListener('click', async () => {

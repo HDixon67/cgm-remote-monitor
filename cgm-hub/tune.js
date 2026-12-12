@@ -75,7 +75,7 @@
       key: 'prebolus', icon: '⏱️', goal: 'rise',
       label: pre ? 'Bolus a bit earlier: 20–25 min before' : 'Bolus 15 min before eating',
       why: 'Gives the insulin a head start so the spike is smaller, without adding any insulin.',
-      text: `For 7 days, bolus ${pre ? '20–25' : '15'} minutes before ${slot}. CGM Hub will pre-pick “eat in ${pre ? 20 : 15} min” in the Food sheet at ${slot}. If you’re low or dropping, eat right away instead.`,
+      text: `For 7 days, bolus ${pre ? '20–25' : '15'} minutes before ${slot}. Glyco Quest will pre-pick “eat in ${pre ? 20 : 15} min” in the Food sheet at ${slot}. If you’re low or dropping, eat right away instead.`,
       min: pre ? 20 : 15,
     };
     const weaker = r && {
@@ -195,7 +195,7 @@
     let applied = false;
     if (lv.change && C.S.selfAdjust) {
       const [a, b] = [lv.change.a, lv.change.b];
-      if (confirm(`Change the ${ins.slot} carb ratio in CGM Hub’s calculator from ${fmtR(lv.change.from)} to ${fmtR(lv.change.to)} (${hhmm(a)}–${hhmm(b)}) for this experiment?\n\nYou can undo it any time from the experiment card.`)) {
+      if (confirm(`Change the ${ins.slot} carb ratio in Glyco Quest’s calculator from ${fmtR(lv.change.from)} to ${fmtR(lv.change.to)} (${hhmm(a)}–${hhmm(b)}) for this experiment?\n\nYou can undo it any time from the experiment card.`)) {
         tune.prevSched = sched();
         C.S.changeNote = 'meal tuner experiment'; C.S.sched = Object.assign({}, C.S.sched || {}, { ratio: shiftWindow(sched(), a, b, lv.change.d) });
         C.saveSettings();

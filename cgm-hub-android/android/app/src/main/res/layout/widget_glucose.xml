@@ -44,7 +44,7 @@
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_marginTop="2dp"
-        android:text="Open CGM Hub once to connect"
+        android:text="Open Glyco Quest once to connect"
         android:textColor="#E6FFFFFF"
         android:textSize="12sp"
         android:maxLines="1"

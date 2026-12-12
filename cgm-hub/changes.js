@@ -104,7 +104,7 @@
       mid.appendChild(el('div', 'b', KINDS[x.what][1]));
       mid.appendChild(el('div', 'small', (x.from || '?') + ' → ' + (x.to || '?') + (x.win && x.win !== 'all day' ? ' · ' + x.win : '')));
       if (x.reasons.length) mid.appendChild(el('div', 'small', x.reasons.join(' · ')));
-      mid.appendChild(el('div', 'muted small', new Date(x.t).toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }) + (x.auto ? ' · saved in CGM Hub' : ' · added by you') + (x.note ? ' · ' + x.note : '')));
+      mid.appendChild(el('div', 'muted small', new Date(x.t).toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }) + (x.auto ? ' · saved in Glyco Quest' : ' · added by you') + (x.note ? ' · ' + x.note : '')));
       li.appendChild(mid);
       const del = el('button', 'link small', 'Delete'); del.type = 'button';
       del.addEventListener('click', async () => {
