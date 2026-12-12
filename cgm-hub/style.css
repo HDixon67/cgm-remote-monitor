@@ -1852,7 +1852,7 @@ div.ix-rank-row { cursor: default; }
 .co-title img { width: 30px; height: 30px; object-fit: contain; }
 .co-ai { position: relative; margin-left: 30px; }
 .co-ai::before { content: ""; position: absolute; left: -32px; top: 2px; width: 26px; height: 26px; background: url("img/lumi-face.webp") center / contain no-repeat; }
-.co-ai.co-warn::before { background-image: url("img/dip-face.webp"); }
+.co-ai.co-warn::before { background-image: url("img/dip-talk.webp"); }
 .co-ai.co-err::before { background-image: url("img/lumi-alert.webp"); }
 
 /* Settings → Look */
@@ -1903,8 +1903,8 @@ div.ix-rank-row { cursor: default; }
 .co-ai.co-spike, .co-ai.co-dip { max-width: 80%; }
 .co-ai.co-spike { background: color-mix(in srgb, var(--gq-spike) 16%, var(--card)); border-color: color-mix(in srgb, var(--gq-spike) 45%, transparent); }
 .co-ai.co-dip { background: color-mix(in srgb, var(--gq-dip) 13%, var(--card)); border-color: color-mix(in srgb, var(--gq-dip) 40%, transparent); }
-.co-ai.co-spike::before { background-image: url("img/spike-face.webp"); }
-.co-ai.co-dip::before { background-image: url("img/dip-face.webp"); }
+.co-ai.co-spike::before { background-image: url("img/spike-talk.webp"); }
+.co-ai.co-dip::before { background-image: url("img/dip-talk.webp"); }
 .co-who { display: block; font-size: .78rem; margin-bottom: 2px; }
 .co-spike .co-who { color: var(--gq-spike); }
 .co-dip .co-who { color: var(--gq-dip); }
@@ -1949,3 +1949,8 @@ div.ix-rank-row { cursor: default; }
 .imp-rv-arrow { align-self: center; color: var(--muted); }
 .imp-rv > .imp-rv-arrow:nth-of-type(2) { display: none; }
 .imp-home { margin: 4px 0 8px; }
+.wn-qhead { align-items: center; gap: 8px; }
+.wn-qimg { width: 34px; height: 40px; object-fit: contain; flex: none; }
+.imp-intro { display: flex; gap: 12px; align-items: center; }
+.imp-intro img { width: 64px; height: 72px; object-fit: contain; flex: none; }
+.imp-intro h2 { margin: 0 0 4px; }

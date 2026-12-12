@@ -49,7 +49,7 @@
     }
     if (d.mg < d.low) {
       return treated
-        ? D('low-treated', 'dip-face', `Nom… thanks for the juice 🧃 → You had ${munch}. Give it 15 min before eating more, then recheck.`)
+        ? D('low-treated', 'dip-dizzy', `Nom… thanks for the juice 🧃 → You had ${munch}. Give it 15 min before eating more, then recheck.`)
         : D('low', 'dip-face', `Feeling sleepy? You’re low (${v}). → 15 g fast carbs 🧃, recheck in 15 min.`);
     }
     if (d.alert && d.alert.kind === 'low') return D('soonlow', 'dip-wave', `I’m on my way… could be low in ~${d.alert.mins} min. → A small snack now can stop me.`);
@@ -73,7 +73,7 @@
     if (d.mg >= d.high - 18 && rising) {
       return dosed
         ? S('nearhigh-dosed', 'spike-wave', `Psst… I’m creeping up (${v} ↗), but your insulin’s on me. → You gave ${zap}. Just watch for now.`)
-        : S('nearhigh', 'spike-wave', `Psst… I’m sneaking up (${v} ↗) 👀 → Did that food get a bolus? A short walk can stop me.`);
+        : S('nearhigh', 'spike-shock', `Psst… I’m sneaking up (${v} ↗) 👀 → Did that food get a bolus? A short walk can stop me.`);
     }
     if (d.mg <= d.low + 14 && falling) return D('nearlow', 'dip-wave', `Yawn… I’m creeping closer (${v} ↘). → A few grams of fast carbs now can stop me.`);
 
@@ -84,8 +84,8 @@
     if (fast) return L('fastdrop', 'lumi-alert', `Dropping fast at ${v}! → Keep fast carbs handy in case Dip shows up.`);
     if (out && sinceOut <= 45 * MIN) {
       return out.mg > d.high
-        ? S('tamed-high', 'spike-tamed', 'Okay, okay, I’m going! 👋 → Back in range. Nice work 💚')
-        : D('tamed-low', 'dip-tamed', 'Bye… thanks for the juice 🧃 → Back in range 💚');
+        ? S('tamed-high', 'spike-calm', 'Okay, okay, I’m going! 👋 → Back in range. Nice work 💚')
+        : D('tamed-low', 'dip-cozy', 'Bye… thanks for the juice 🧃 → Back in range 💚');
     }
     if (sinceOut >= 3 * HOUR) {
       const h = Math.floor(sinceOut / HOUR);
@@ -305,7 +305,8 @@
       const q = questState(p, r);
       const qb = el('div', 'wn-quest');
       const hd = el('div', 'wn-qhead');
-      hd.appendChild(el('b', null, '🗺️ Mini quest'));
+      const qi = el('img', 'wn-qimg'); qi.src = 'img/lumi-quest.webp'; qi.alt = ''; hd.appendChild(qi);
+      hd.appendChild(el('b', 'grow', 'Mini quest'));
       const cnt = el('span', 'muted small'); hd.appendChild(cnt);
       qb.appendChild(hd);
       const upd = () => { cnt.textContent = q.done.length + '/' + r.tips.length; };

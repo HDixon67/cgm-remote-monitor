@@ -188,7 +188,8 @@
   }
   // the next change that replaced this one (same setting, overlapping block)
   function untilOf (a, all) {
-    const later = all.filter((b) => b.t > a.t && b.kind === a.kind && (!a.block || !b.block || (b.block[0] < a.block[1] && b.block[1] > a.block[0])));
+    // a 'times tidied' row or the same value logged again (e.g. a later save of the whole schedule) doesn't replace it
+    const later = all.filter((b) => b.t > a.t && b.kind === a.kind && !b.tidy && !(b.to != null && b.to === a.to) && (!a.block || !b.block || (b.block[0] < a.block[1] && b.block[1] > a.block[0])));
     return later.length ? Math.min.apply(null, later.map((b) => b.t)) : null;
   }
   // "57% → 44%", "+3.1 → +2.4 mmol/L"
@@ -212,6 +213,16 @@
   const VCLS = { worked: 'ok', partly: 'mid', same: 'flat', worse: 'bad', few: 'few' };
   const VIC = { worked: '✅', partly: '🟡', same: '➖', worse: '🔺', few: '⏳' };
 
+  // finished results (their 'since' window has closed) are kept on the phone, so they don't need the data again
+  const CK = 'gq.impact.v1';
+  const thr = () => Math.round(C.toMg(C.S.low)) + '-' + Math.round(C.toMg(C.S.high));
+  let store = null;
+  function readStore () { if (store) return store; try { const x = JSON.parse(localStorage.getItem(CK) || 'null'); store = x && x.thr === thr() ? x : { thr: thr(), items: {} }; } catch (e) { store = { thr: thr(), items: {} }; } return store; }
+  function saveStore () { try { localStorage.setItem(CK, JSON.stringify(store)); } catch (e) { /* full or private mode */ } }
+  const ckey = (a) => a.id + '|' + a.from + '>' + a.to + '|' + (a._until || 0);
+  const endOf = (a) => Math.min(a._until || Infinity, a.t + AFTER_MAX * DAY);
+  const isDone = (a) => endOf(a) + 6 * HOUR < Date.now(); // meals need a few hours after to judge
+
   let loaded = null; // { at, all: atoms, data }
   async function load (force) {
     if (loaded && !force && Date.now() - loaded.at < 5 * MIN) return loaded;
@@ -222,9 +233,15 @@
     changes.forEach((c) => atoms(c).forEach((a) => all.push(a)));
     all.sort((x, y) => y.t - x.t);
     const recent = all.filter((a) => Date.now() - a.t <= 90 * DAY);
+    all.forEach((a) => { a._until = untilOf(a, all); });
+    const st = readStore();
+    const keep = {};
+    recent.forEach((a) => { const k = ckey(a); if (st.items[k]) keep[k] = st.items[k]; });
+    st.items = keep; saveStore();
+    const need = recent.filter((a) => !a.tidy && !st.items[ckey(a)]);
     let data = null;
-    if (recent.length) {
-      const a0 = Math.min.apply(null, recent.map((a) => a.t)) - BEFORE_DAYS * DAY;
+    if (need.length) {
+      const a0 = Math.min.apply(null, need.map((a) => a.t)) - BEFORE_DAYS * DAY;
       const raw = await I.loadData(a0, Date.now());
       const trs = raw.trs.slice().sort((x, y) => x.t - y.t);
       data = { series: raw.series, trs, low: C.toMg(C.S.low), high: C.toMg(C.S.high), now: Date.now(), isBasal: C.isBasal, isTreat: W() ? W().isTreat : () => false };
@@ -233,7 +250,27 @@
     loaded = { at: Date.now(), all, recent, data, visits };
     return loaded;
   }
-  const resultOf = (L, a) => (!a.tidy && L.data && Date.now() - a.t <= 90 * DAY ? (a._o || (a._o = outcome(a, L.data, untilOf(a, L.all)))) : null);
+  function resultOf (L, a) {
+    if (a.tidy || Date.now() - a.t > 90 * DAY) return null;
+    if (a._o) return a._o;
+    const st = readStore(), k = ckey(a);
+    let o = st.items[k] ? Object.assign({}, st.items[k]) : null;
+    if (!o) {
+      if (!L.data) return null;
+      o = outcome(a, L.data, a._until);
+      if (isDone(a)) { st.items[k] = { unit: o.unit, before: o.before, after: o.after, days: o.days }; saveStore(); }
+    }
+    o.aim = aimOf(a); o.verdict = judge(o, o.aim); // the aim can change, so judge again every time
+    return (a._o = o);
+  }
+  // the picture for a result: tamed when it worked, sneaking back when worse, waiting when too few
+  function verdictImg (aim, o) {
+    const k = o ? o.verdict.key : 'few';
+    if (k === 'few') return 'lumi-wait';
+    if (k === 'worked' || k === 'partly') return aim === 'dip' ? 'dip-cozy' : aim === 'spike' ? 'spike-calm' : 'lumi-thumbs';
+    if (k === 'worse') return aim === 'dip' ? 'dip-sneak' : aim === 'spike' ? 'spike-sneak' : 'lumi-alert';
+    return AIM[aim].img;
+  }
 
   function aimBadge (aim) { const A = AIM[aim]; const b = el('span', 'imp-aim ' + aim); const im = el('img'); im.src = 'img/' + A.img + '.webp'; im.alt = ''; b.append(im, el('span', null, A.title)); return b; }
   function verdictPill (v) { return el('span', 'imp-v ' + VCLS[v.key], VIC[v.key] + ' ' + v.text); }
@@ -273,8 +310,11 @@
     try { L = await load(); } catch (e) { box.textContent = ''; box.appendChild(el('p', 'muted small', 'Couldn’t load your changes (offline?).')); return; }
     box.textContent = '';
     const intro = el('div', 'card imp-intro');
-    intro.appendChild(el('h2', null, '⚙️ Your changes'));
-    intro.appendChild(el('p', 'muted small', 'Each change on its own, with the meals, corrections or nights it affects, 14 days before vs since. Tap one for the details.'));
+    const li = el('img'); li.src = 'img/lumi-doctor.webp'; li.alt = ''; intro.appendChild(li);
+    const it = el('div');
+    it.appendChild(el('h2', null, 'Your changes'));
+    it.appendChild(el('p', 'muted small', 'Each change on its own, with the meals, corrections or nights it affects, 14 days before vs since. Tap one for the details.'));
+    intro.appendChild(it);
     box.appendChild(intro);
     if (!L.all.length) { box.appendChild(el('p', 'muted small', 'No setting changes yet. They’re logged when you change a setting, log one, or log a care visit.')); return; }
     for (const g of groups(L).slice(0, 20)) {
@@ -283,7 +323,8 @@
       head.appendChild(el('h2', null, (g.visit ? '🩺 Visit · ' : '⚙️ ') + fmtDay(g.t)));
       if (g.items.length > 1 || g.visit) { const rv = el('button', 'link small', '📋 Review'); rv.type = 'button'; rv.addEventListener('click', () => openReview(g, L)); head.appendChild(rv); }
       card.appendChild(head);
-      if (g.items.length > 1) card.appendChild(el('p', 'muted small', g.items.length + ' changes on the same day, so their effects overlap.'));
+      const nReal = g.items.filter((x) => !x.tidy).length;
+      if (nReal > 1) card.appendChild(el('p', 'muted small', nReal + ' changes on the same day, so their effects overlap.'));
       g.items.forEach((a) => card.appendChild(row(L, a)));
       box.appendChild(card);
     }
@@ -298,7 +339,7 @@
     const A = AIM[aim];
     HS().sheet(A.icon + ' ' + A.title, (c) => {
       const head = el('div', 'wn-head ' + (aim === 'both' ? 'lumi' : aim));
-      const im = el('img'); im.src = 'img/' + A.img + '.webp'; im.alt = A.who; head.appendChild(im);
+      const im = el('img'); im.src = 'img/' + (a.tidy ? A.img : verdictImg(aim, o)) + '.webp'; im.alt = A.who; head.appendChild(im);
       const say = el('div', 'wn-say');
       say.appendChild(el('b', null, a.label));
       say.appendChild(el('div', 'muted small', 'Changed ' + fmtDay(a.t) + (a.visitId ? ' at a care visit' : '') + (a.reasons.length ? ' · because: ' + a.reasons.join(', ') : '')));
@@ -326,7 +367,8 @@
       }
       c.appendChild(grid);
       c.appendChild(el('p', 'muted small', o.before.n + ' ' + o.unit + ' in the 14 days before · ' + o.after.n + ' in the ' + Math.round(o.days * 10) / 10 + ' days since' + (a.when && a.when !== 'nights' && a.when !== 'all day' ? ' · ' + a.when + ' only' : '') + '.'));
-      const same = L.all.filter((x) => x !== a && Math.abs(x.t - a.t) < DAY);
+      if (a._until && a._until < Date.now()) c.appendChild(el('p', 'muted small', '⏹️ Measured until ' + fmtDay(a._until) + ', when this was changed again.'));
+      const same = L.all.filter((x) => x !== a && !x.tidy && Math.abs(x.t - a.t) < DAY);
       if (same.length) c.appendChild(el('p', 'muted small', '⚠️ ' + same.length + ' other change' + (same.length === 1 ? '' : 's') + ' started the same day, so their effects overlap.'));
       c.appendChild(eventList('Since the change', o.after.events, o.unit));
       c.appendChild(eventList('Before', o.before.events, o.unit));
@@ -376,6 +418,8 @@
   function openReview (g, L) {
     HS().sheet('📋 What we changed, and what happened', (c) => {
       const v = g.visit;
+      const hd = el('div', 'imp-intro'); const hi = el('img'); hi.src = 'img/lumi-doctor.webp'; hi.alt = ''; hd.appendChild(hi);
+      hd.appendChild(el('p', 'small', 'Here’s what we changed, what each change was for, and what happened since.')); c.appendChild(hd);
       c.appendChild(el('p', 'muted small', (v ? 'Care visit ' : 'Changes on ') + fmtDay(g.t) + ' · ' + Math.max(0, Math.round((Date.now() - g.t) / DAY)) + ' days ago' + (v && v.who.length ? ' · ' + v.who.join(', ') : '')));
       for (const a of g.items) {
         const o = resultOf(L, a);

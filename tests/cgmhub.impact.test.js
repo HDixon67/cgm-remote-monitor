@@ -50,4 +50,13 @@ describe('Glyco Quest change impact', function () {
     const p = { unit: 'meals', before: { n: 10, dip: 0.5, spike: 40 }, after: { n: 8, dip: 0.2, spike: 80 } };
     const v = I.judge(p, 'dip'); assert.strictEqual(v.key, 'partly'); assert.ok(/Spike got stronger/.test(v.text));
   });
+  it('a tidy-up or the same value saved again does not cut the "since" window short', function () {
+    const a = { t: 0, kind: 'ratio', block: [22, 24], to: 12 };
+    const tidy = { t: 7 * HOUR, kind: 'ratio', block: null, tidy: true };
+    const again = { t: 8 * HOUR, kind: 'ratio', block: [20, 24], to: 12 };
+    const other = { t: 9 * HOUR, kind: 'ratio', block: [11, 14], to: 8 };
+    assert.strictEqual(I.untilOf(a, [a, tidy, again, other]), null);
+    const real = { t: 3 * DAY, kind: 'ratio', block: [21, 24], to: 13 };
+    assert.strictEqual(I.untilOf(a, [a, tidy, real]), 3 * DAY);
+  });
 });
