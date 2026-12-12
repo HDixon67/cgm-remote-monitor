@@ -86,19 +86,24 @@
     }
     let list;
     try { list = await load(); } catch (e) { card.hidden = true; return; }
+    const marks = getMarks();
+    const todo = list.filter((e) => !marks[keyOf(e)]);
+    const gone = list.filter((e) => marks[keyOf(e)]);
     const head = el('div', 'card-head'); head.appendChild(el('h2', null, '📅 Today'));
-    head.appendChild(el('span', 'muted small', list.length ? list.length + ' to go' : ''));
+    head.appendChild(el('span', 'muted small', todo.length ? todo.length + ' to go' : ''));
     card.appendChild(head);
-    if (!list.length) { card.appendChild(el('p', 'muted small', 'Nothing else on your calendar today. 🎉')); card.hidden = false; return; }
+    if (!todo.length) card.appendChild(el('p', 'muted small', gone.length ? 'All done for today. 🎉' : 'Nothing else on your calendar today. 🎉'));
     const ul = el('ul', 'cal-list');
     let shown = 0;
-    for (const e of list) {
+    for (const e of todo) {
       if (shown >= 6) break;
       shown++;
       const li = el('li');
       const row = el('div', 'cal-row');
       row.appendChild(el('span', 'cal-time', when(e)));
       row.appendChild(el('b', 'grow', e.title || '(no title)'));
+      row.appendChild(markBtn('✓', 'Done: ' + (e.title || 'event'), 'cal-done', () => mark(e, 'done')));
+      row.appendChild(markBtn('✕', 'Ignore: ' + (e.title || 'event'), 'cal-skip', () => mark(e, 'skip')));
       li.appendChild(row);
       for (const [ic, tx, act] of tipsFor(e)) {
         const tip = el(act ? 'button' : 'div', 'cal-tip', ic + ' ' + tx);
@@ -107,9 +112,55 @@
       }
       ul.appendChild(li);
     }
-    card.appendChild(ul);
-    if (list.length > shown) card.appendChild(el('p', 'muted small', '+ ' + (list.length - shown) + ' more'));
+    if (ul.children.length) card.appendChild(ul);
+    if (todo.length > shown) card.appendChild(el('p', 'muted small', '+ ' + (todo.length - shown) + ' more'));
+    if (gone.length) {
+      const nDone = gone.filter((e) => marks[keyOf(e)] === 'done').length, nSkip = gone.length - nDone;
+      const det = el('details', 'cal-gone');
+      det.open = showGone;
+      det.addEventListener('toggle', () => { showGone = det.open; });
+      det.appendChild(el('summary', 'muted small', [nDone ? '✓ ' + nDone + ' done' : '', nSkip ? '✕ ' + nSkip + ' ignored' : ''].filter(Boolean).join(' · ')));
+      const gl = el('ul', 'cal-list');
+      for (const e of gone) {
+        const li = el('li', 'cal-marked ' + marks[keyOf(e)]);
+        const row = el('div', 'cal-row');
+        row.appendChild(el('span', 'cal-time', when(e)));
+        row.appendChild(el('span', 'grow', e.title || '(no title)'));
+        const u = el('button', 'link small', 'Undo'); u.type = 'button';
+        u.addEventListener('click', () => mark(e, null));
+        row.appendChild(u);
+        li.appendChild(row);
+        gl.appendChild(li);
+      }
+      det.appendChild(gl);
+      card.appendChild(det);
+    }
     card.hidden = false;
+  }
+
+  // ✓ done / ✕ ignore, kept on this phone for 2 days
+  let showGone = false;
+  const keyOf = (e) => (e.id != null ? String(e.id) : (e.title || '')) + '|' + e.start;
+  function getMarks () {
+    let m = {};
+    try { m = JSON.parse(localStorage.getItem('gq.calMarks') || '{}') || {}; } catch (e) { m = {}; }
+    return m;
+  }
+  function mark (e, how) {
+    const m = getMarks();
+    const k = keyOf(e);
+    if (how) m[k] = how; else delete m[k];
+    const cut = Date.now() - 2 * DAY;
+    Object.keys(m).forEach((x) => { const t = Number(x.split('|').pop()); if (!(t > cut)) delete m[x]; });
+    try { localStorage.setItem('gq.calMarks', JSON.stringify(m)); } catch (er) { /* storage blocked */ }
+    if (how === 'done' && window.CGMHubGame) window.CGMHubGame.toast('✓ ' + (e.title || 'Done') + ' ticked off');
+    render();
+  }
+  function markBtn (txt, label, cls, fn) {
+    const b = el('button', 'cal-mark ' + cls, txt); b.type = 'button';
+    b.setAttribute('aria-label', label); b.title = label;
+    b.addEventListener('click', fn);
+    return b;
   }
   async function connect () {
     try { granted = !!(await Cal.request()).granted; } catch (e) { granted = false; }

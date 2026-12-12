@@ -47,4 +47,35 @@ describe('Glyco Quest buddy', function () {
     const imgs = ['dip-face', 'dip-urgent', 'dip-wave', 'dip-tamed', 'spike-face', 'spike-panic', 'spike-wave', 'spike-tamed', 'lumi', 'lumi-face', 'lumi-cheer', 'lumi-sleepy', 'lumi-alert'];
     for (const i of imgs) assert.ok(fs.existsSync(path.join(__dirname, '../cgm-hub/img', i + '.webp')), i);
   });
+  it('Spike knows you already corrected (no stacking)', function () {
+    const h = B.pick(base({ mg: 234, dose: { mins: 25, u: 1 }, iob: 0.8 }));
+    assert.strictEqual(h.state, 'high-dosed'); assert.ok(/already zapped me \(1u 25 min ago\)/.test(h.text));
+    const r = B.recs(h, { iob: 0.8, dose: { mins: 25, u: 1 } });
+    assert.ok(r.tips.some((t) => /Don’t stack/.test(t))); assert.ok(!r.actions.includes('calc'));
+    assert.strictEqual(B.pick(base({ mg: 234, dose: { mins: 40, u: 1 }, iob: 0.6, delta5: -5 })).img, 'spike-tamed');
+    // insulin used up: back to the normal high
+    assert.strictEqual(B.pick(base({ mg: 234, dose: { mins: 200, u: 1 }, iob: 0 })).state, 'high');
+  });
+  it('shows up when you are getting close to a line', function () {
+    assert.strictEqual(B.pick(base({ mg: 170, delta5: 4 })).state, 'nearhigh');
+    assert.strictEqual(B.pick(base({ mg: 78, delta5: -3 })).state, 'nearlow');
+    assert.notStrictEqual(B.pick(base({ mg: 170, delta5: 0, dir: 'Flat' })).state, 'nearhigh');
+  });
+  it('Dip knows you already treated', function () {
+    const d = B.pick(base({ mg: 65, treat: { mins: 6, g: 15 } }));
+    assert.strictEqual(d.state, 'low-treated');
+    assert.strictEqual(B.recs(d, { treat: { mins: 6, g: 15 } }).actions[0], 'remind');
+  });
+  it('What now: checklist tips, never insulin units, chat prompts', function () {
+    const states = [base({ mg: 234 }), base({ mg: 300 }), base({ mg: 50 }), base({ mg: 65 }), base({ mg: 170, delta5: 4 }), base({ mg: 300, dose: { mins: 30, u: 2 }, iob: 1.5 })];
+    for (const d of states) {
+      const p = B.pick(d); const r = B.recs(p, { iob: d.iob, dose: d.dose });
+      assert.ok(r && r.tips.length >= 2, p.state);
+      assert.ok(!r.tips.some((t) => /\d+(\.\d)?\s?u(nits?)?\b/.test(t)), p.state + ' gives no doses');
+      assert.ok(r.actions.includes('chat'));
+    }
+    assert.strictEqual(B.recs(B.pick(base({ recent: steady(1) })), {}), null); // calm Lumi → tap opens the chat
+    const cp = B.chatPrompts(B.pick(base({ mg: 234 })), '13.0 mmol/L');
+    assert.strictEqual(cp.length, 2); assert.ok(/as Spike/.test(cp[1].text));
+  });
 });
