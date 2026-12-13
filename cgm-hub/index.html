@@ -694,9 +694,11 @@
         <button class="set-row" type="button" data-setpage="insights"><span class="set-ic" aria-hidden="true">📊</span><span class="grow">Insights &amp; Trend Settings</span><span class="set-go" aria-hidden="true">›</span></button>
         <button class="set-row" type="button" data-setpage="quests"><span class="set-ic" aria-hidden="true">✨</span><span class="grow">Quests &amp; XP Settings</span><span class="set-go" aria-hidden="true">›</span></button>
         <button class="set-row" type="button" data-setpage="widgets"><span class="set-ic" aria-hidden="true">📱</span><span class="grow">Widgets &amp; Notifications</span><span class="set-go" aria-hidden="true">›</span></button>
+        <button class="set-row" type="button" data-setpage="backup"><span class="set-ic" aria-hidden="true">💾</span><span class="grow">Back up &amp; Restore</span><span class="set-go" aria-hidden="true">›</span></button>
       </nav>
       <div class="set-page" data-page="connections" hidden>
         <div class="set-page-head"><button class="set-back" type="button" aria-label="Back to Settings">‹</button><h1><span aria-hidden="true">🔗</span> Connections</h1></div>
+        <p class="muted small bk-hint">Moving from another phone or install? <button class="link" type="button" data-setpage="backup">💾 Restore a backup</button></p>
         <details class="set-sec" open>
           <summary class="set-sec-h"><span class="set-ic" aria-hidden="true">🔎</span><h2>Nightscout</h2><span class="set-chev" aria-hidden="true"></span></summary>
           <div class="set-sec-b">
@@ -944,6 +946,29 @@
           </div>
         </details>
       </div>
+      <div class="set-page" data-page="backup" hidden>
+        <div class="set-page-head"><button class="set-back" type="button" aria-label="Back to Settings">‹</button><h1><span aria-hidden="true">💾</span> Back up &amp; restore</h1></div>
+        <details class="set-sec" id="bk-card" open>
+          <summary class="set-sec-h"><span class="set-ic" aria-hidden="true">💾</span><h2>Back up &amp; restore</h2><span class="set-chev" aria-hidden="true"></span></summary>
+          <div class="set-sec-b">
+            <p class="muted small">Saves what this app keeps on your phone: settings, your numbers, pets and progress, favourites and reminders. Use it to move to a new phone or a new install. Your logs and readings don’t need it: they’re already safe in Nightscout.</p>
+            <p class="muted small">⚠️ The backup includes your Nightscout token. Keep it private, like a password.</p>
+            <button class="btn primary" id="bk-make" type="button">💾 Make a backup</button>
+            <div id="bk-made" hidden>
+              <textarea id="bk-out" class="bk-box" rows="4" readonly aria-label="Your backup"></textarea>
+              <button class="btn" id="bk-copy" type="button">📋 Copy</button>
+              <button class="btn" id="bk-file" type="button">⬇️ Save as a file</button>
+            </div>
+            <div class="notice" id="bk-msg" hidden></div>
+            <h3>Restore</h3>
+            <textarea id="bk-in" class="bk-box" rows="4" placeholder="Paste your backup here" aria-label="Paste your backup"></textarea>
+            <label class="btn" for="bk-pick">📂 Choose a backup file</label>
+            <input type="file" id="bk-pick" accept=".json,application/json,text/plain" hidden>
+            <button class="btn primary" id="bk-restore" type="button" disabled>↩️ Restore</button>
+            <div class="notice" id="bk-rmsg" hidden></div>
+          </div>
+        </details>
+      </div>
       <p class="foot muted small">Glyco Quest is a personal tool, not a medical device. Always double-check doses. Keep your Libre app alarms on.</p>
     </section>
   </main>
@@ -1052,5 +1077,6 @@
   <script src="label.js"></script>
   <script src="coach.js"></script>
   <script src="buddy.js"></script>
+  <script src="backup.js"></script>
 </body>
 </html>
