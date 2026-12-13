@@ -44,6 +44,7 @@
     if (!I || !I.loadData || !Lw) return;
     statsLoading = true;
     try {
+      if (window.CGMHubCore && window.CGMHubCore.historyReady) await window.CGMHubCore.historyReady(); // the current reading first
       const d = await I.loadData(Date.now() - 60 * 864e5, Date.now());
       const r = Lw.compute(d.series, d.trs);
       stats = { at: Date.now(), list: r.treats.map((t) => ({ name: t.name, n: t.n, r30: t.r30, rb: t.bounceOf ? t.bounce / t.bounceOf : null })) };

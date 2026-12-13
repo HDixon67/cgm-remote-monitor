@@ -135,9 +135,18 @@
     if (S.token) qs.set('token', S.token.trim());
     return base + path + '?' + qs.toString();
   }
-  async function apiGet (path, params) {
+  // the same request asked for by several screens at once is downloaded once
+  const inflight = new Map();
+  function apiGet (path, params) {
+    const url = apiUrl(path, params);
+    if (inflight.has(url)) return inflight.get(url).then((x) => (typeof structuredClone === 'function' ? structuredClone(x) : JSON.parse(JSON.stringify(x)))); // its own copy
+    const p = apiGetNow(url).finally(() => inflight.delete(url));
+    inflight.set(url, p);
+    return p;
+  }
+  async function apiGetNow (url) {
     // no-store: the same day's query must never come back from the phone's HTTP cache (new logs would look missing)
-    const res = await fetch(apiUrl(path, params), { headers: { Accept: 'application/json' }, cache: 'no-store' });
+    const res = await fetch(url, { headers: { Accept: 'application/json' }, cache: 'no-store' });
     if (res.status === 401 || res.status === 403) throw new Error('Nightscout said no (check your token has the "readable" role).');
     if (!res.ok) throw new Error('Nightscout error ' + res.status);
     return res.json();
@@ -278,6 +287,52 @@
     if (nsId) { try { await apiDeleteTreatment(nsId); } catch (e) { /* hidden here anyway */ } }
   }
 
+  // ---------- readings kept on the phone, so only new ones are downloaded ----------
+  // { url, from, to: the time span it fully covers, list: [{t, mg}] newest first }. Up to 90 days.
+  // Older than 26 h, 1-minute readings (old Libre data) are thinned to about one per 5 minutes.
+  const ECACHE = 'gq.ents.v1', EKEEP = 90 * DAY;
+  let ecache = null;
+  function loadECache () {
+    try {
+      const x = JSON.parse(localStorage.getItem(ECACHE) || 'null');
+      if (x && x.url === S.url && Array.isArray(x.l)) ecache = { url: x.url, from: x.from, to: x.to, list: x.l.map((a) => ({ t: a[0], mg: a[1] })) };
+    } catch (e) { ecache = null; }
+  }
+  function saveECache () {
+    if (!ecache) return;
+    const put = () => localStorage.setItem(ECACHE, JSON.stringify({ url: ecache.url, from: ecache.from, to: ecache.to, l: ecache.list.map((e) => [e.t, e.mg]) }));
+    try { put(); } catch (e) {
+      // phone storage full: keep 30 days instead
+      try { const cut = Date.now() - 30 * DAY; ecache.list = ecache.list.filter((x) => x.t >= cut); ecache.from = Math.max(ecache.from, cut); put(); } catch (e2) { /* the app still works, it just downloads more */ }
+    }
+  }
+  // raw: Nightscout entries for the span [from, to]; only joined if it touches what is already kept
+  function addToCache (raw, from, to) {
+    if (S.demo || !S.url) return;
+    const now = Date.now();
+    const got = raw.filter((e) => typeof e.sgv === 'number' && e.sgv >= 20 && typeof e.date === 'number').map((e) => ({ t: e.date, mg: e.sgv }));
+    if (!ecache || ecache.url !== S.url) ecache = { url: S.url, from, to, list: [] };
+    else if (from > ecache.to + 5 * MIN || to < ecache.from - 5 * MIN) return; // a gap: it would look like missing readings
+    const byT = new Map();
+    for (const e of ecache.list) byT.set(e.t, e);
+    for (const e of got) byT.set(e.t, e);
+    const all = [...byT.values()].sort((a, b) => b.t - a.t);
+    const keepFrom = now - EKEEP, thinBefore = now - 26 * HOUR;
+    const list = []; let last = Infinity;
+    for (const e of all) {
+      if (e.t < keepFrom) break;
+      if (e.t < thinBefore && last - e.t < 4 * MIN) continue;
+      list.push(e); last = e.t;
+    }
+    ecache = { url: S.url, from: Math.max(keepFrom, Math.min(ecache.from, from)), to: Math.max(ecache.to, to), list };
+    saveECache();
+  }
+  // the kept readings for [a, b], or null when the phone doesn't have all of that span
+  function cachedEntries (a, b, keepMasked) {
+    if (S.demo || !ecache || ecache.url !== S.url || ecache.from > a + 30 * MIN || ecache.to < Math.min(b, Date.now()) - 15 * MIN) return null;
+    return normEntries(ecache.list.filter((e) => e.t >= a && e.t < b).map((e) => ({ sgv: e.mg, date: e.t })), keepMasked);
+  }
+
   async function fetchAll (force) {
     if (S.demo) {
       if (!demoStore) demoStore = makeDemo();
@@ -288,22 +343,48 @@
       return;
     }
     if (!S.url || !S.token) throw new Error('Not connected yet. Add your Nightscout URL and token in Settings.');
+    // 1. the last 26 h first, so the current reading shows within a second or two
     const now = Date.now();
-    const long = force || !entries.length || now - lastLongFetch > HOUR;
-    const since = now - (long ? 14 * DAY : 26 * HOUR);
+    // only what's new since the last download (the phone keeps the rest), at most 26 h back
+    const since = Math.max(now - 26 * HOUR, ecache && ecache.url === S.url && allEntries.length ? ecache.to - 30 * MIN : 0);
     const [ents, trs] = await Promise.all([
-      apiGet('/api/v1/entries/sgv.json', { 'find[date][$gte]': String(since), count: long ? '30000' : '3000' }),
+      apiGet('/api/v1/entries/sgv.json', { 'find[date][$gte]': String(since), count: '3000' }),
       apiGet('/api/v1/treatments.json', { 'find[created_at][$gte]': new Date(now - 36 * HOUR).toISOString(), count: '500' }),
     ]);
-    const fresh = normAll(ents);
-    if (long) { allEntries = fresh; lastLongFetch = now; } else {
-      // merge recent into the 14-day set
-      const cutoff = since;
-      allEntries = normAll(fresh.concat(allEntries.filter((e) => e.t < cutoff)).map((e) => ({ sgv: e.mg, date: e.t, direction: e.dir })))
-        .filter((e) => e.t >= now - 14 * DAY);
-    }
+    // merge recent into the 14-day set
+    addToCache(ents, since, now);
+    allEntries = mergeEntries(normAll(ents), since, now);
     syncMasks(trs);
-    if (long) {
+    applyMasks();
+    treatments = normTreatments(trs);
+    // 2. the 14-day history (chart, tiles, stats) in the background, at most once an hour.
+    // It can be big (old 1-minute Libre data), so nothing waits for it.
+    if (!historyBusy && (force === 'all' || !lastLongFetch || now - lastLongFetch > HOUR)) {
+      historyBusy = true;
+      loadHistory().finally(() => { historyBusy = false; });
+    }
+  }
+  function mergeEntries (fresh, cutoff, now) {
+    return normAll(fresh.concat(allEntries.filter((e) => e.t < cutoff)).map((e) => ({ sgv: e.mg, date: e.t, direction: e.dir })))
+      .filter((e) => e.t >= now - 14 * DAY);
+  }
+  let historyBusy = false;
+  let historyDone = null; const historyReady = new Promise((res) => { historyDone = res; });
+  async function loadHistory () {
+    const now = Date.now();
+    try {
+      const a14 = now - 14 * DAY;
+      const have = ecache && ecache.url === S.url && ecache.to > a14 && ecache.from <= a14 + HOUR;
+      const a = have ? ecache.to - 30 * MIN : a14; // only what's new since last time
+      const ents = await apiGet('/api/v1/entries/sgv.json', { 'find[date][$gte]': String(Math.round(a)), count: '30000' });
+      addToCache(ents, a, now);
+      const kept = cachedEntries(a14, now + MIN, true);
+      const old = kept || normAll(ents);
+      // keep anything newer that a quick refresh brought in meanwhile
+      const newest = old.length ? old[0].t : now - 14 * DAY;
+      allEntries = normAll(old.concat(allEntries.filter((e) => e.t > newest)).map((e) => ({ sgv: e.mg, date: e.t, direction: e.dir })))
+        .filter((e) => e.t >= now - 14 * DAY);
+      lastLongFetch = now;
       const notes = await apiGet('/api/v1/treatments.json', { 'find[eventType]': 'Note', 'find[created_at][$gte]': new Date(now - 15 * DAY).toISOString(), count: '1000' }).catch(() => null);
       if (notes) {
         syncMasks(notes);
@@ -312,15 +393,13 @@
         const gone = masks.on.filter((m) => m.nsId && !live.has(m.nsId) && m.a >= now - 14 * DAY);
         if (gone.length) { for (const m of gone) { if (!masks.off.includes(m.id)) masks.off.push(m.id); } masks.on = masks.on.filter((m) => !gone.includes(m)); saveMasks(); }
       }
-    }
-    applyMasks();
-    treatments = normTreatments(trs);
-    if (long) {
+      applyMasks();
       const since400 = new Date(now - 400 * DAY).toISOString();
       const [ps, pe] = await Promise.all(['Period Start', 'Period End'].map((ev) =>
         apiGet('/api/v1/treatments.json', { 'find[eventType]': ev, 'find[created_at][$gte]': since400, count: '200' }).catch(() => [])));
       periods = normTreatments(ps.concat(pe));
-    }
+      renderAll();
+    } catch (e) { /* tried again on the next refresh */ } finally { historyDone(); }
   }
 
   // ---------- math: insulin + carbs on board (same curves Nightscout uses) ----------
@@ -1038,7 +1117,14 @@
     if (!$('view-log').hidden) renderLogList();
     runHooks('render');
   }
-  async function refresh (force) {
+  let refreshing = null;
+  function refresh (force) {
+    // never stack refreshes: a slow connection would pile up the same downloads
+    if (refreshing) return force === 'all' ? refreshing.then(() => refresh(force)) : refreshing;
+    refreshing = doRefresh(force).finally(() => { refreshing = null; });
+    return refreshing;
+  }
+  async function doRefresh (force) {
     try {
       await fetchAll(force);
       $('last-sync').textContent = (S.demo ? 'Demo mode · ' : '') + 'Updated ' + clockTime(Date.now());
@@ -1192,11 +1278,11 @@
       if (next.low >= next.high) { showMsg(msg, 'The low line must be below the high line.', 'warn'); return; }
       const changedSource = next.url !== S.url || next.token !== S.token || next.demo !== S.demo;
       S = next; saveSettings();
-      if (changedSource) { entries = []; treatments = []; demoStore = null; }
+      if (changedSource) { entries = []; allEntries = []; treatments = []; demoStore = null; lastLongFetch = 0; ecache = null; try { localStorage.removeItem(ECACHE); } catch (e) { /* ignore */ } }
       if (msg === 'ns-msg') showMsg(msg, changedSource ? '✅ Saved. Connecting…' : '✅ Saved.', 'ok');
       else showMsg(msg, S.confirmed ? '✅ Saved.' : '✅ Saved. To use the calculator, tick “I’ve checked these numbers” and Save again.', S.confirmed ? 'ok' : 'warn');
       fillSettingsForm();
-      await refresh(true);
+      await refresh(changedSource ? 'all' : true);
     };
     $('set-save').addEventListener('click', () => saveAll('set-msg'));
     if ($('ns-save')) $('ns-save').addEventListener('click', () => saveAll('ns-msg'));
@@ -1207,6 +1293,9 @@
     const start = (location.hash || '').slice(1);
     const first = !S.url && !S.demo ? 'settings' : (['home', 'calc', 'food', 'log', 'trends', 'settings', 'game'].includes(start) ? start : 'home');
     go(first);
+    loadECache();
+    const kept = cachedEntries(Date.now() - 14 * DAY, Date.now() + MIN, true);
+    if (kept && kept.length) { allEntries = kept; applyMasks(); try { renderAll(); } catch (e) { /* drawn again after the refresh */ } }
     refresh(true);
     startLoop();
   }
@@ -1214,7 +1303,7 @@
   // internal API for features.js
   window.CGMHubCore = {
     get S () { return S; }, get entries () { return entries; }, get allEntries () { return allEntries; }, get masks () { return masks.on.slice(); }, isMasked, markSensorError, unmarkSensorError, applyMasks, get treatments () { return treatments; }, get periods () { return periods; },
-    hooks, onBoard: (t) => onBoard(t), calcFor, valueNow, getSched, get lastAlert () { return lastAlert; }, drawBadges, trBadge, badgesFor, ARROWS, apiGet, apiUrl, apiPostTreatment, apiPutTreatment, apiDeleteTreatment, tappable, refresh, saveSettings, go, showMsg, normEntries, normTreatments, isBasal, stats,
+    hooks, historyReady: () => historyReady, cachedEntries, addToCache, onBoard: (t) => onBoard(t), calcFor, valueNow, getSched, get lastAlert () { return lastAlert; }, drawBadges, trBadge, badgesFor, ARROWS, apiGet, apiUrl, apiPostTreatment, apiPutTreatment, apiDeleteTreatment, tappable, refresh, saveSettings, go, showMsg, normEntries, normTreatments, isBasal, stats,
     $, el, sv, fmtBG, toMg, fromMg, mmol, unitLabel, clockTime, durText, toLocalInput, statusOf, treatmentLabel, iconFor,
     MIN, HOUR, DAY, MGDL_PER_MMOL,
   };

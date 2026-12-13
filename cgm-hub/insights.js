@@ -95,13 +95,21 @@
     const hit = wcache.get(key);
     if (hit && Date.now() - hit.at < 10 * MIN) return hit;
     let ents, trs;
+    // the app is still catching up on new readings: wait, then use what the phone keeps instead of downloading twice
+    if (!C.S.demo && C.historyReady) await Promise.race([C.historyReady(), new Promise((r) => setTimeout(r, 60000))]);
     const inMemory = C.entries.length && C.entries[C.entries.length - 1].t <= a + 30 * MIN;
     if (C.S.demo) {
       ents = C.entries.filter((e) => e.t >= a && e.t < b);
       trs = C.normTreatments(demoTreatments(a)).filter((t) => t.t < b);
     } else {
-      ents = inMemory ? C.entries.filter((e) => e.t >= a && e.t < b)
-        : C.normEntries(await C.apiGet('/api/v1/entries/sgv.json', { 'find[date][$gte]': String(Math.round(a)), 'find[date][$lt]': String(Math.round(b)), count: String(Math.ceil((b - a) / DAY + 1) * 1500) }));
+      const kept = !inMemory && C.cachedEntries ? C.cachedEntries(a, b) : null; // already on the phone
+      if (inMemory) ents = C.entries.filter((e) => e.t >= a && e.t < b);
+      else if (kept) ents = kept;
+      else {
+        const raw = await C.apiGet('/api/v1/entries/sgv.json', { 'find[date][$gte]': String(Math.round(a)), 'find[date][$lt]': String(Math.round(b)), count: String(Math.ceil((b - a) / DAY + 1) * 1500) });
+        if (C.addToCache) C.addToCache(raw, a, b); // kept for next time
+        ents = C.normEntries(raw);
+      }
       trs = C.normTreatments(await C.apiGet('/api/v1/treatments.json', { 'find[created_at][$gte]': new Date(a).toISOString(), 'find[created_at][$lt]': new Date(b).toISOString(), count: '5000' }));
     }
     const fresh = { key, at: Date.now(), a, b, ents, series: downsample(ents), trs };
