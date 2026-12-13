@@ -450,6 +450,7 @@
   // ---------- Home "did it help?" cards: the single changes inside ----------
   async function homeRows (cid, box) {
     box.textContent = '';
+    if (C.historyReady) await C.historyReady(); // the current reading and chart come first
     let L; try { L = await load(); } catch (e) { return; }
     L.all.filter((a) => a.cid === cid).forEach((a) => box.appendChild(row(L, a)));
   }
