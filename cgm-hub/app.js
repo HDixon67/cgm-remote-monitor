@@ -811,10 +811,20 @@
     }
     blocked.hidden = true;
     const bgStr = $('calc-bg').value.trim();
+    const carbsStr = $('calc-carbs').value.trim();
+    // bad input: say what's wrong and suggest nothing until it's fixed
+    const chk = B.checkInputs(bgStr, carbsStr, S.units);
+    if (chk.blocks.length) {
+      blocked.hidden = false; blocked.textContent = '⛔ ' + chk.blocks.join(' ');
+      $('calc-dose').textContent = '–'; $('calc-raw').textContent = 'Fix the number above to see a dose.'; $('calc-steps').textContent = '';
+      $('calc-log').disabled = true; $('calc-log').textContent = 'Fix the numbers first'; $('calc-low').hidden = true;
+      return;
+    }
+    if (chk.warns.length) { blocked.hidden = false; blocked.textContent = '⚠️ ' + chk.warns.join(' '); }
     const bg = bgStr === '' ? null : Number(bgStr);
-    const carbs = Number($('calc-carbs').value) || 0;
+    const carbs = Number(carbsStr) || 0;
     const res = bolusCalc(bg, carbs, onBoard());
-    const isLow = bg != null && toMg(bg) < toMg(S.low);
+    const isLow = B.isLowBg(S, bg);
     $('calc-low').hidden = !isLow;
     $('calc-dose').textContent = isLow ? '0' : String(res.shown);
     $('calc-raw').textContent = B.doseNote(res, isLow);

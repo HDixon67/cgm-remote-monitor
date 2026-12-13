@@ -10,7 +10,7 @@
   const REASONS = ['🏃 Exercise soon', '📉 Trending down', '📈 Trending up', '💉 Already took some', '🍕 Fatty / slow meal', '🤒 Sick or stressed', '🩸 Period / cycle', '🎯 Gut feeling'];
 
   const SHEETS = {
-    food: { box: 'dose-food', insulin: 'log-insulin', carbs: () => Number($('log-carbs').value) || 0, msg: 'log-msg' },
+    food: { box: 'dose-food', insulin: 'log-insulin', carbs: () => Number($('log-carbs').value) || 0, raw: () => $('log-carbs').value, msg: 'log-msg' },
     rapid: { box: 'dose-rapid', insulin: 'rapid-units', carbs: () => (st.rapid.meal ? st.rapid.meal.carbs : 0), msg: 'rapid-msg' },
   };
   const st = {}; // per sheet: { touched, bg (typed glucose or null), reason, other, res }
@@ -30,7 +30,7 @@
     const cfg = SHEETS[k], s = st[k], box = $(cfg.box);
     if (!box) return;
     const carbs = cfg.carbs();
-    const r = C.calcFor(carbs, s.bg);
+    const r = C.calcFor(cfg.raw ? cfg.raw() : carbs, s.bg);
     s.res = r;
     if (r.ready && !s.touched) {
       // fill the dose; for a correction, only when the calculator suggests one
@@ -54,6 +54,16 @@
       if (ago >= 30) mb.appendChild(el('div', 'dh-late', `⚠️ Eaten ${ago} min ago. Some of it may already be in your glucose, so the correction part could count it twice. Double-check before dosing.`));
       box.appendChild(mb);
     }
+    if (!r.ready && r.blocked) {
+      // bad input: no dose until it's fixed, and the glucose box stays here so it can be fixed
+      box.appendChild(el('p', 'notice warn small', '⛔ ' + r.blocked.join(' ')));
+      if (r.bgSrc === 'typed') {
+        const fix = el('button', 'link small', '↺ Clear the glucose I typed'); fix.type = 'button';
+        fix.addEventListener('click', () => { s.bg = null; update(k); });
+        box.appendChild(fix);
+      }
+      return;
+    }
     if (!r.ready) {
       box.appendChild(el('p', 'muted small', '🧮 Want the dose filled in for you? In Settings, add: ' + r.missing.join(', ') + '.'));
       return;
@@ -66,6 +76,7 @@
     else if (r.isLow) line.appendChild(el('span', 'dh-low', ' · you’re low, treat that first'));
     else if (r.bgSrc === 'none') line.appendChild(el('span', 'muted', ' · no fresh glucose, so no correction'));
     top.appendChild(line);
+    if (r.warns && r.warns.length) top.appendChild(el('p', 'notice warn small', '⚠️ ' + r.warns.join(' ')));
     if (differs(k)) {
       const back = el('button', 'link', '↺ Use ' + r.shown + ' u'); back.type = 'button';
       back.addEventListener('click', () => { s.touched = false; s.reason = ''; s.other = ''; update(k); });
