@@ -239,9 +239,16 @@
   }
 
   // ---------- syncing (Android app only) ----------
+  // Every save makes Nightscout reload its data, which strains a small server.
+  // So a day is only sent again when its numbers changed, and automatic syncs run at most every 10 minutes.
   let syncing = false;
+  const SENT_KEY = 'gq.hc.sent.v1';
+  const AUTO_GAP = 10 * MIN;
+  let lastAuto = 0;
   async function sync (manual) {
     if (!HC || syncing || C.S.demo || !C.S.url) return;
+    if (!manual && manual !== 'log' && Date.now() - lastAuto < AUTO_GAP) return;
+    if (!manual) lastAuto = Date.now();
     syncing = true;
     try {
       const st = JSON.parse(localStorage.getItem(SYNC_KEY) || '{}');
@@ -250,13 +257,20 @@
       const from = st.lastDay ? Math.max(today0 - 14 * DAY, Math.min(st.lastDay, today0 - DAY)) : today0 - 14 * DAY;
       const raw = await HC.readRange({ start: from - 14 * HOUR, end: Date.now() });
       let n = 0;
+      let sent = {}; try { sent = JSON.parse(localStorage.getItem(SENT_KEY)) || {}; } catch (e) { /* ignore */ }
+      if (sent.url !== C.S.url) sent = { url: C.S.url, days: {} };
       for (let d0 = from; d0 <= today0; d0 += DAY) {
         const s = summarize(d0, raw);
         if (!s.steps && !s.hr5 && !s.sleepMin && !s.exercise.length) continue;
+        const k = dayKey(d0), sig = JSON.stringify(s);
+        cache.set(k, norm(s));
+        if (sent.days[k] === sig) continue; // already in Nightscout, nothing changed
         await C.apiPostTreatment(s);
-        cache.set(dayKey(d0), norm(s));
+        sent.days[k] = sig;
         n++;
       }
+      for (const k of Object.keys(sent.days)) if (Date.parse(k) < Date.now() - 20 * DAY) delete sent.days[k];
+      try { localStorage.setItem(SENT_KEY, JSON.stringify(sent)); } catch (e) { /* ignore: it just sends again next time */ }
       let meals = 0;
       try { meals = await importFood(raw, from); } catch (e) { /* food import is a bonus; health data still synced */ }
       localStorage.setItem(SYNC_KEY, JSON.stringify({ lastDay: today0, at: Date.now(), meals: (st.meals || 0) + meals }));
@@ -314,7 +328,7 @@
   C.hooks.render.push(() => refreshCache(false));
   if (native) {
     // right after you log something, sync again so a meal logged in both apps is cleaned up straight away
-    C.hooks.logSaved.push(() => setTimeout(() => sync(false), 2500));
+    C.hooks.logSaved.push(() => setTimeout(() => sync('log'), 2500));
     setTimeout(() => sync(false), 3000);
     setInterval(() => { if (!document.hidden) sync(false); }, 30 * MIN);
     document.addEventListener('visibilitychange', () => { if (!document.hidden) sync(false); });
