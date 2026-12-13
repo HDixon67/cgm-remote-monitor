@@ -138,11 +138,11 @@ describe('Glyco Quest bolus calculator (bolus.js)', function () {
       assert.ok(near(r.shown, 0.3)); assert.ok(r.shown >= 0.3 - 1e-9);
       assert.ok(near(calc(null, 3.9, null, mmolS({ round: 0.1 })).shown, 0.3));
     });
-    it('9c) KNOWN ISSUE: at 0.1u steps the number carries floating point junk (0.30000000000000004)', function () {
-      // 3 steps * 0.1 = 0.30000000000000004. The calculator and the dose box show String(shown),
-      // so the screen can show "0.30000000000000004". Pinned here; fixing it is a behavior change.
-      assert.strictEqual(String(calc(null, 3, null, mmolS({ round: 0.1 })).shown), '0.30000000000000004');
-      assert.strictEqual(String(calc(null, 7, null, mmolS({ round: 0.1 })).shown), '0.7000000000000001');
+    it('9c) FIXED in Phase 2: 0.1u steps show a clean number (was 0.30000000000000004)', function () {
+      // 3 steps * 0.1 = 0.30000000000000004 in floating point; the result is now tidied to 0.3
+      assert.strictEqual(String(calc(null, 3, null, mmolS({ round: 0.1 })).shown), '0.3');
+      assert.strictEqual(String(calc(null, 7, null, mmolS({ round: 0.1 })).shown), '0.7');
+      for (let c = 0; c <= 300; c++) { const sh = String(calc(null, c, null, mmolS({ round: 0.1 })).shown); assert.ok(/^\d+(\.\d)?$/.test(sh), c + ' -> ' + sh); }
     });
     it('10) low glucose: below the low line gives 0 even with carbs', function () {
       // low line 4.0; bg 3.9 -> isLow -> 0, whatever the math says
@@ -150,18 +150,21 @@ describe('Glyco Quest bolus calculator (bolus.js)', function () {
       assert.strictEqual(r.isLow, true); assert.strictEqual(r.shown, 0);
       assert.ok(r.total > 0); // the math still runs (60 / 10 + (3.9 - 6) / 2 = 4.95)
     });
-    it('10b) exactly AT the low line is not low today: the dose is worked out as usual', function () {
-      // documented current behavior: the check is "below", so 4.0 with a 4.0 low line is not low
-      // 60 / 10 = 6.0; (4.0 - 6) / 2 = -1.0 (rule 3); 6.0 - 1.0 = 5.0
+    it('10b) CHANGED in Phase 2: exactly AT the low line counts as low (0u); just above does not', function () {
+      // low line 4.0: 4.0 -> low -> 0. Was: worked out as usual (5.0)
       const r = B.calcFor({ carbs: 60, bgUser: 4.0, S: mmolS(), treatments: [], entries: [], now: NOON });
-      assert.strictEqual(r.isLow, false); assert.strictEqual(r.shown, 5);
+      assert.strictEqual(r.isLow, true); assert.strictEqual(r.shown, 0);
       const m = B.calcFor({ carbs: 60, bgUser: 72, S: mgS(), treatments: [], entries: [], now: NOON });
-      assert.strictEqual(m.isLow, false);
+      assert.strictEqual(m.isLow, true); assert.strictEqual(m.shown, 0);
+      // 4.1: 60 / 10 + (4.1 - 6) / 2 = 6.0 - 0.95 = 5.05 -> 5.0
+      const up = B.calcFor({ carbs: 60, bgUser: 4.1, S: mmolS(), treatments: [], entries: [], now: NOON });
+      assert.strictEqual(up.isLow, false); assert.strictEqual(up.shown, 5);
+      assert.strictEqual(B.isLowBg(mmolS(), null), false);
     });
-    it('11) glucose missing, NaN or empty uses a fresh CGM reading, else no correction', function () {
+    it('11) glucose missing or empty uses a fresh CGM reading, else no correction', function () {
       const S = mmolS();
       const cgm = [{ t: NOON - 4 * MIN, mg: 180 }]; // 10.0 mmol/L, 4 min old
-      for (const bg of [null, undefined, NaN, '']) {
+      for (const bg of [null, undefined, '', '  ']) {
         const r = B.calcFor({ carbs: 0, bgUser: bg, S, treatments: [], entries: cgm, now: NOON });
         assert.strictEqual(r.bg, 10); assert.strictEqual(r.bgSrc, 'cgm'); assert.strictEqual(r.bgAge, 4 * MIN);
         assert.strictEqual(r.shown, 2); // (10 - 6) / 2 = 2.0
@@ -180,12 +183,15 @@ describe('Glyco Quest bolus calculator (bolus.js)', function () {
       const r = B.calcFor({ carbs: 0, bgUser: 12, S: mmolS(), treatments: [], entries: [{ t: NOON - MIN, mg: 180 }], now: NOON });
       assert.strictEqual(r.bg, 12); assert.strictEqual(r.bgSrc, 'typed'); assert.strictEqual(r.shown, 3);
     });
-    it('11d) KNOWN ISSUE: typed text that is not a number quietly falls back to the CGM (or to no correction)', function () {
-      // calcFor treats NaN like "nothing typed". The Calculator screen passes Number('abc') = NaN to bolusCalc,
-      // which says "No glucose entered" instead of blocking. Phase 2 (input sanity) should block this.
-      const r = calc(Number('abc'), 30);
-      assert.strictEqual(r.shown, 3);
-      assert.ok(r.steps.some((s) => s.text === 'No glucose entered → correction = 0'));
+    it('11d) FIXED in Phase 2: typed glucose that is not a number is blocked (was: quietly ignored)', function () {
+      const cgm = [{ t: NOON - MIN, mg: 180 }];
+      for (const bg of [NaN, 'abc', '12a', '1,2', '--3']) {
+        const r = B.calcFor({ carbs: 30, bgUser: bg, S: mmolS(), treatments: [], entries: cgm, now: NOON });
+        assert.strictEqual(r.ready, false, String(bg)); assert.deepStrictEqual(r.blocked, ['Glucose must be a number.']);
+        assert.ok(!('shown' in r));
+      }
+      // bolusCalc on its own still treats NaN as "no glucose"; the screens run checkInputs first
+      assert.ok(calc(NaN, 30).steps.some((s) => s.text === 'No glucose entered → correction = 0'));
     });
     it('12) any missing setting, or numbers not confirmed: not ready and no dose', function () {
       const cases = [
@@ -315,9 +321,14 @@ describe('Glyco Quest bolus calculator (bolus.js)', function () {
         assert.strictEqual(B.isBasal(t), true, JSON.stringify(b));
         assert.strictEqual(B.onBoard([t], mmolS(), NOON).iob, 0, JSON.stringify(b));
       }
-      // KNOWN ISSUE: "long" is only recognised in the event type, not in the notes. A Correction Bolus with the
-      // note "long acting 16u" is counted as insulin on board today, which would lower the suggested dose.
-      assert.strictEqual(B.isBasal({ t: 0, insulin: 16, eventType: 'Correction Bolus', notes: 'long acting 16u' }), false);
+      // FIXED in Phase 2: "long acting" in the notes counts as basal (was: counted as insulin on board)
+      for (const n of ['long acting 16u', 'Long-acting', 'LONGACTING', 'took my long  acting']) {
+        assert.strictEqual(B.isBasal({ t: 0, insulin: 16, eventType: 'Correction Bolus', notes: n }), true, n);
+      }
+      // ...but "long" on its own in the notes does not: a bolus "after a long walk" is still insulin on board
+      for (const n of ['after a long walk', 'long day', 'belongs to lunch']) {
+        assert.strictEqual(B.isBasal({ t: 0, insulin: 2, eventType: 'Correction Bolus', notes: n }), false, n);
+      }
       for (const b of [{ eventType: 'Meal Bolus' }, { eventType: 'Correction Bolus', notes: 'pizza' }, { notes: 'humalog' }, {}]) {
         assert.strictEqual(B.isBasal(Object.assign({ t: 0, insulin: 1 }, b)), false, JSON.stringify(b));
       }
@@ -432,6 +443,71 @@ describe('Glyco Quest bolus calculator (bolus.js)', function () {
         const a = B.bolusCalc(c.bg, c.carbs, ob, c.S, c.now), b = B.bolusCalc(c.bg, c.carbs, more, c.S, c.now);
         assert.ok(b.shown <= a.shown && b.total <= a.total + 1e-9, JSON.stringify({ c, more }));
       }
+    });
+  });
+
+  describe('Phase 2: input checks (block with a clear message, never fix silently)', function () {
+    const S = mmolS(), M = mgS();
+    const go = (bg, carbs, set) => B.calcFor({ carbs, bgUser: bg, S: set || S, treatments: [], entries: [], now: NOON });
+    const blockedWith = (r, re) => { assert.strictEqual(r.ready, false); assert.ok(r.blocked.some((m) => re.test(m)), JSON.stringify(r.blocked)); assert.ok(!('shown' in r)); };
+
+    it('glucose outside 1.1 to 33.3 mmol/L is blocked; the edges are allowed', function () {
+      blockedWith(go(1.0, 0), /outside 1\.1 to 33\.3 mmol\/L/);
+      blockedWith(go(0, 0), /outside/);
+      blockedWith(go(-5, 0), /outside/);
+      blockedWith(go(33.4, 0), /outside/);
+      blockedWith(go(39.9, 0), /outside/);
+      assert.strictEqual(go(1.1, 0).ready, true);
+      assert.strictEqual(go(33.3, 0).ready, true);
+    });
+    it('glucose outside 20 to 600 mg/dL is blocked; the edges are allowed', function () {
+      blockedWith(go(19.9, 0, M), /looks like mmol\/L/);
+      blockedWith(go(0.5, 0, M), /outside 20 to 600 mg\/dL/);
+      blockedWith(go(601, 0, M), /outside/);
+      blockedWith(go(9999, 0, M), /outside/);
+      assert.strictEqual(go(20, 0, M).ready, true);
+      assert.strictEqual(go(600, 0, M).ready, true);
+    });
+    it('a number that looks like the wrong units says so', function () {
+      blockedWith(go(120, 0), /120 looks like mg\/dL, but your units are mmol\/L/);
+      blockedWith(go('180', 0), /looks like mg\/dL/);
+      blockedWith(go(7.5, 0, M), /7\.5 looks like mmol\/L, but your units are mg\/dL/);
+      // 20 to 33.3 mg/dL is possible but very unlikely: a dose is shown with a warning
+      const w = go(25, 0, M);
+      assert.strictEqual(w.ready, true); assert.ok(/25 mg\/dL is extremely low/.test(w.warns[0]));
+      assert.strictEqual(w.isLow, true); assert.strictEqual(w.shown, 0);
+      assert.deepStrictEqual(go(10, 0).warns, []);
+    });
+    it('carbs: negative, over 300 g, or not a number are blocked; 0 to 300 are fine', function () {
+      blockedWith(go(null, -1), /can’t be negative/);
+      blockedWith(go(null, '-20'), /can’t be negative/);
+      blockedWith(go(null, 301), /more than 300 g/);
+      blockedWith(go(null, '1000'), /more than 300 g/);
+      blockedWith(go(null, 'lots'), /Carbs must be a number/);
+      blockedWith(go(null, NaN), /Carbs must be a number/);
+      blockedWith(go(null, Infinity), /Carbs must be a number/);
+      for (const c of [0, '0', '', null, undefined, 300, '300', 45.5, '12.5']) assert.strictEqual(go(null, c).ready, true, String(c));
+      assert.strictEqual(go(null, 300).shown, 30); // 300 / 10
+    });
+    it('both glucose and carbs can be wrong at once: both messages show', function () {
+      const r = go('abc', -5);
+      assert.deepStrictEqual(r.blocked, ['Glucose must be a number.', 'Carbs can’t be negative.']);
+    });
+    it('the checks only look at what was typed: a CGM reading is not blocked', function () {
+      const r = B.calcFor({ carbs: 0, bgUser: null, S, treatments: [], entries: [{ t: NOON, mg: 39 }], now: NOON });
+      assert.strictEqual(r.ready, true); assert.strictEqual(r.bgSrc, 'cgm');
+    });
+    it('missing settings are reported before input problems', function () {
+      const r = go('abc', -5, mmolS({ confirmed: false }));
+      assert.strictEqual(r.ready, false); assert.ok(r.missing.length); assert.ok(!r.blocked);
+    });
+    it('checkInputs on its own', function () {
+      assert.deepStrictEqual(B.checkInputs('', '', 'mmol'), { blocks: [], warns: [] });
+      assert.deepStrictEqual(B.checkInputs(' 6.5 ', ' 40 ', 'mmol'), { blocks: [], warns: [] });
+      assert.strictEqual(B.checkInputs('.5', '', 'mmol').blocks.length, 1); // 0.5 is outside the range
+      assert.strictEqual(B.checkInputs('1e3', '', 'mgdl').blocks[0], 'Glucose must be a number.');
+      assert.strictEqual(B.CARB_MAX, 300);
+      assert.deepStrictEqual(B.BG_RANGE, { mmol: [1.1, 33.3], mgdl: [20, 600] });
     });
   });
 });

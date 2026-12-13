@@ -32,7 +32,8 @@
   const fmtBG = (S, mg) => (mg == null || isNaN(mg) ? '--' : isMmol(S) ? (mg / MGDL_PER_MMOL).toFixed(1) : String(Math.round(mg)));
 
   // ---------- insulin + carbs on board (same curves Nightscout uses) ----------
-  const isBasal = (t) => /basal|long/i.test(t.eventType) || /basal|lantus|basaglar|levemir|tresiba|toujeo/i.test(t.notes);
+  // in the notes only "long acting" counts, not "long" on its own: "after a long walk" must stay insulin on board
+  const isBasal = (t) => /basal|long/i.test(t.eventType) || /basal|long[\s-]*acting|lantus|basaglar|levemir|tresiba|toujeo/i.test(t.notes);
 
   function iobOne (insulin, minsAgo, dia) {
     // Nightscout's bilinear-ish curve from lib/plugins/iob.js, scaled to DIA
@@ -145,10 +146,40 @@
     }
     const total = carbPart + corr;
     const step = Number(S.round) || 0.5;
-    const shown = total <= 0 ? 0 : Math.floor(total / step + 1e-9) * step;
+    // always rounded DOWN; the last Math.round only removes floating point junk (3 × 0.1 = 0.30000000000000004)
+    const shown = total <= 0 ? 0 : Math.round(Math.floor(total / step + 1e-9) * step * 1000) / 1000;
     steps.push({ text: `Total: ${r2(carbPart)} ${plusMinus(corr)} = ${r2(total)}u → rounded down to ${shown}u (${step}u steps)` });
     return { total, shown, steps };
   }
+
+  // ---------- input checks: block with a clear message, never fix silently ----------
+  const BG_RANGE = { mmol: [1.1, 33.3], mgdl: [20, 600] };
+  const CARB_MAX = 300; // g in one entry
+  const blank = (v) => v == null || (typeof v === 'string' && v.trim() === '');
+  const asNum = (v) => (typeof v === 'number' ? v : typeof v === 'string' && /^\s*-?(\d+\.?\d*|\.\d+)\s*$/.test(v) ? Number(v) : NaN);
+  // bgRaw: what was typed (null / '' = nothing typed), carbsRaw: typed carbs (null / '' = 0), units: 'mmol' | 'mgdl'
+  // -> { blocks: [messages: no dose until fixed], warns: [messages: dose shown, but check] }
+  function checkInputs (bgRaw, carbsRaw, units) {
+    const blocks = [], warns = [];
+    const mmol = units === 'mmol', U = mmol ? 'mmol/L' : 'mg/dL', [lo, hi] = BG_RANGE[mmol ? 'mmol' : 'mgdl'];
+    if (!blank(bgRaw)) {
+      const bg = asNum(bgRaw);
+      if (!Number.isFinite(bg)) blocks.push('Glucose must be a number.');
+      else if (mmol && bg >= 40 && bg <= 600) blocks.push(`${bg} looks like mg/dL, but your units are mmol/L. Check the number, or your units in Settings.`);
+      else if (!mmol && bg >= 1.1 && bg < 20) blocks.push(`${bg} looks like mmol/L, but your units are mg/dL. Check the number, or your units in Settings.`);
+      else if (bg < lo || bg > hi) blocks.push(`Glucose ${bg} is outside ${lo} to ${hi} ${U}. Check the number.`);
+      else if (!mmol && bg <= 33.3) warns.push(`${bg} mg/dL is extremely low. If you meant ${bg} mmol/L, change your units in Settings.`);
+    }
+    if (!blank(carbsRaw)) {
+      const c = asNum(carbsRaw);
+      if (!Number.isFinite(c)) blocks.push('Carbs must be a number.');
+      else if (c < 0) blocks.push('Carbs can’t be negative.');
+      else if (c > CARB_MAX) blocks.push(`${c} g is more than ${CARB_MAX} g, the most for one entry. Check the number, or log it in parts.`);
+    }
+    return { blocks, warns };
+  }
+  // at or below the low line counts as low: no bolus suggested
+  const isLowBg = (S, bg) => bg != null && toMg(S, bg) <= toMg(S, S.low);
 
   // the line under the big number on the calculator screen
   function doseNote (res, isLow) {
@@ -163,14 +194,18 @@
     const cur = o.entries && o.entries[0];
     const fresh = !!cur && now - cur.t <= FRESH_MIN * MIN;
     let bg = o.bgUser, bgSrc = 'typed';
-    if (bg == null || bg === '' || isNaN(bg)) { bg = fresh ? Number(fmtBG(S, cur.mg)) : null; bgSrc = fresh ? 'cgm' : 'none'; }
+    // only "nothing typed" falls back to the CGM; typed text that isn't a number is blocked below
+    if (blank(bg)) { bg = fresh ? Number(fmtBG(S, cur.mg)) : null; bgSrc = fresh ? 'cgm' : 'none'; }
     if (missing.length) return { ready: false, missing, bg, bgSrc };
+    const chk = checkInputs(bgSrc === 'typed' ? o.bgUser : null, o.carbs, S.units);
+    if (chk.blocks.length) return { ready: false, missing: [], blocked: chk.blocks, warns: chk.warns, bg: bgSrc === 'typed' ? null : bg, bgSrc };
+    bg = bg == null ? null : Number(bg);
     const res = bolusCalc(bg, Number(o.carbs) || 0, onBoard(o.treatments, S, now), S, now);
-    const isLow = bg != null && toMg(S, bg) < toMg(S, S.low);
-    return { ready: true, bg, bgSrc, bgAge: fresh ? now - cur.t : null, isLow, shown: isLow ? 0 : res.shown, total: res.total, steps: res.steps };
+    const isLow = isLowBg(S, bg);
+    return { ready: true, bg, bgSrc, bgAge: fresh ? now - cur.t : null, isLow, warns: chk.warns, shown: isLow ? 0 : res.shown, total: res.total, steps: res.steps };
   }
 
-  const api = { MGDL_PER_MMOL, FRESH_MIN, isBasal, iobOne, cobOne, onBoard, getSched, schedIndexAt, valueAt, calcReady, bolusCalc, calcFor, doseNote, r2, plusMinus, minusOf, fmtClock };
+  const api = { MGDL_PER_MMOL, FRESH_MIN, isBasal, iobOne, cobOne, onBoard, getSched, schedIndexAt, valueAt, calcReady, bolusCalc, calcFor, doseNote, checkInputs, isLowBg, BG_RANGE, CARB_MAX, r2, plusMinus, minusOf, fmtClock };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else window.CGMHubBolus = api;
 })();
