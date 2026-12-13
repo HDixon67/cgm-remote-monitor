@@ -60,9 +60,6 @@
     return (mg >= 0 ? '+' : '') + v;
   };
   const r1 = (x) => Math.round(x * 10) / 10;
-  const r2 = (x) => Math.round(x * 100) / 100;
-  const plusMinus = (x) => (x < 0 ? '− ' + r2(-x) : '+ ' + r2(x));
-  const minusOf = (x) => (x < 0 ? '+ ' + r2(-x) : '− ' + r2(x));
   const clockTime = (t) => new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
   function durText (ms) {
     const m = Math.max(0, Math.round(ms / MIN));
@@ -327,54 +324,10 @@
   }
 
   // ---------- math: insulin + carbs on board (same curves Nightscout uses) ----------
-  const isBasal = (t) => /basal|long/i.test(t.eventType) || /basal|lantus|basaglar|levemir|tresiba|toujeo/i.test(t.notes);
-
-  function iobOne (insulin, minsAgo, dia) {
-    // Nightscout's bilinear-ish curve from lib/plugins/iob.js, scaled to DIA
-    const m = (3.0 / dia) * minsAgo;
-    const peak = 75;
-    if (minsAgo < 0) return 0;
-    if (m < peak) { const x1 = m / 5 + 1; return insulin * (1 - 0.001852 * x1 * x1 + 0.001852 * x1); }
-    if (m < 180) { const x2 = (m - peak) / 5; return insulin * (0.001323 * x2 * x2 - 0.054233 * x2 + 0.55556); }
-    return 0;
-  }
-  function cobOne (carbs, minsAgo, carbsHr) {
-    const delay = 20;
-    if (minsAgo < 0) return carbs;
-    const absorbed = Math.max(0, minsAgo - delay) * (carbsHr / 60);
-    return Math.max(0, carbs - absorbed);
-  }
-  function onBoard (now) {
-    now = now || Date.now();
-    const dia = Number(S.dia) || 4;
-    const carbsHr = Number(S.carbsHr) || 30;
-    let iob = 0, iobCarb = 0, iobCorr = 0, cob = 0, insLeftMs = 0, carbLeftMs = 0;
-    const items = [];
-    for (const t of treatments) {
-      const minsAgo = (now - t.t) / MIN;
-      // carbs logged up to 1 h ahead (a pre-bolus: "eating in 15 min") already count as carbs on board
-      if (minsAgo > 24 * 60 || (minsAgo < 0 && !(t.carbs > 0 && minsAgo > -60))) continue;
-      let i = 0, c = 0;
-      if (t.insulin > 0 && !isBasal(t)) {
-        i = iobOne(t.insulin, minsAgo, dia);
-        if (i > 0.01) {
-          iob += i;
-          if (t.carbs > 0) iobCarb += i; else iobCorr += i;
-          insLeftMs = Math.max(insLeftMs, dia * HOUR - (now - t.t));
-        } else i = 0;
-      }
-      if (t.carbs > 0) {
-        c = cobOne(t.carbs, minsAgo, carbsHr);
-        if (c > 0.5) {
-          cob += c;
-          const total = (20 + t.carbs / (carbsHr / 60)) * MIN;
-          carbLeftMs = Math.max(carbLeftMs, total - (now - t.t));
-        } else c = 0;
-      }
-      if (i > 0 || c > 0) items.push({ t, iob: i, cob: c });
-    }
-    return { iob, iobCarb, iobCorr, cob, insLeftMs, carbLeftMs, items };
-  }
+  // the math lives in bolus.js (pure, tested); these wrappers feed it the app's settings and data
+  const B = window.CGMHubBolus;
+  const isBasal = B.isBasal, iobOne = B.iobOne, cobOne = B.cobOne;
+  function onBoard (now) { return B.onBoard(treatments, S, now || Date.now()); }
 
   // ---------- math: AR2 forecast (Nightscout's 30-minute forecast) ----------
   // Forecast: insulin + carbs + trend when your numbers are set, otherwise Nightscout's AR2 trend.
@@ -487,44 +440,8 @@
     };
   }
 
-  // ---------- math: bolus (same steps Diabetes:M shows) ----------
-  function bolusCalc (bgUser, carbs, ob) {
-    const now = new Date();
-    const R = valueNow('ratio', now), I = valueNow('isf', now), T = valueNow('target', now);
-    const ratio = R.v, isf = I.v, target = T.v;
-    const steps = [];
-    const fromTxt = (x) => (x.multi ? ` (your ${fmtClock(x.from)} setting)` : '');
-    steps.push({ text: `Using right now: carb ratio ${ratio}${fromTxt(R)}, sensitivity ${isf}${fromTxt(I)}, target ${target}${fromTxt(T)}` });
-    const IOB = ob.iob, IOBcarb = ob.iobCarb, IOBcorr = ob.iobCorr;
-    steps.push({ text: `Insulin on board: ${r2(IOB)}u (${r2(IOBcarb)}u covering food + ${r2(IOBcorr)}u correction)` });
-    const carbPart = carbs > 0 ? carbs / ratio : 0;
-    steps.push({ text: `Food: ${carbs || 0}g ÷ ${ratio} = ${r2(carbPart)}u` });
-
-    let corr = 0;
-    if (bgUser == null || isNaN(bgUser)) {
-      steps.push({ text: 'No glucose entered → correction = 0' });
-    } else {
-      const raw = (bgUser - target) / isf;
-      steps.push({ text: `Correction: (${bgUser} − ${target}) ÷ ${isf} = ${r2(raw)}u` });
-      if (bgUser > target) {
-        if (raw <= IOBcarb) {
-          corr = -IOBcorr;
-          steps.push({ text: `Glucose is above target, but the food insulin still active (${r2(IOBcarb)}u) already covers it → correction = −${r2(IOBcorr)}u`, why: 'Diabetes:M rule 1' });
-        } else {
-          corr = raw - IOB;
-          steps.push({ text: `Glucose is above target and more than the food insulin covers → correction = ${r2(raw)} ${minusOf(IOB)} = ${r2(corr)}u`, why: 'Diabetes:M rule 2' });
-        }
-      } else {
-        corr = raw - IOBcorr;
-        steps.push({ text: `Glucose is at or below target → correction = ${r2(raw)} ${minusOf(IOBcorr)} = ${r2(corr)}u`, why: 'Diabetes:M rule 3: lowers the food dose' });
-      }
-    }
-    const total = carbPart + corr;
-    const step = Number(S.round) || 0.5;
-    const shown = total <= 0 ? 0 : Math.floor(total / step + 1e-9) * step;
-    steps.push({ text: `Total: ${r2(carbPart)} ${plusMinus(corr)} = ${r2(total)}u → rounded down to ${shown}u (${step}u steps)` });
-    return { total, shown, steps };
-  }
+  // ---------- math: bolus (same steps Diabetes:M shows), see bolus.js ----------
+  function bolusCalc (bgUser, carbs, ob) { return B.bolusCalc(bgUser, carbs, ob, S, Date.now()); }
 
   // ---------- rendering: home ----------
   let lastAlert = null; // what the red/amber banner is about, for its bottom sheet
@@ -868,28 +785,10 @@
   }
 
   // ---------- rendering: calculator ----------
-  function calcReady () {
-    const missing = [];
-    const ok = (k) => { const l = getSched(k); return l.length && l.every((x) => Number(x.v) > 0); };
-    if (!ok('ratio')) missing.push('carb ratio');
-    if (!ok('isf')) missing.push('sensitivity');
-    if (!ok('target')) missing.push('target');
-    if (!S.confirmed) missing.push('the “I’ve checked these numbers” box');
-    return missing;
-  }
+  function calcReady () { return B.calcReady(S); }
   let calcBgTouched = false;
   // the calculator for other screens (Food / Rapid sheets): bgUser null = use a fresh CGM reading
-  function calcFor (carbs, bgUser) {
-    const missing = calcReady();
-    const cur = entries[0];
-    const fresh = cur && Date.now() - cur.t <= 10 * MIN;
-    let bg = bgUser, bgSrc = 'typed';
-    if (bg == null || bg === '' || isNaN(bg)) { bg = fresh ? Number(fmtBG(cur.mg)) : null; bgSrc = fresh ? 'cgm' : 'none'; }
-    if (missing.length) return { ready: false, missing, bg, bgSrc };
-    const res = bolusCalc(bg, Number(carbs) || 0, onBoard());
-    const isLow = bg != null && toMg(bg) < toMg(S.low);
-    return { ready: true, bg, bgSrc, bgAge: fresh ? Date.now() - cur.t : null, isLow, shown: isLow ? 0 : res.shown, total: res.total, steps: res.steps };
-  }
+  function calcFor (carbs, bgUser) { return B.calcFor({ carbs, bgUser, S, treatments, entries, now: Date.now() }); }
   function renderCalc () {
     const missing = calcReady();
     const blocked = $('calc-blocked');
@@ -918,7 +817,7 @@
     const isLow = bg != null && toMg(bg) < toMg(S.low);
     $('calc-low').hidden = !isLow;
     $('calc-dose').textContent = isLow ? '0' : String(res.shown);
-    $('calc-raw').textContent = isLow ? 'Treat the low first.' : res.total < 0 ? 'The math came out below zero, so the suggestion is 0u.' : 'Exact: ' + r2(res.total) + 'u';
+    $('calc-raw').textContent = B.doseNote(res, isLow);
     const ol = $('calc-steps');
     ol.textContent = '';
     for (const s of res.steps) {
@@ -966,10 +865,7 @@
   // ---------- settings ----------
   // Schedules: [{t: 'HH:MM', v: number}] sorted by time, like the Nightscout profile.
   const KINDS = ['ratio', 'isf', 'target'];
-  const fmtClock = (hhmm) => {
-    const [h, m] = hhmm.split(':').map(Number);
-    return new Date(2000, 0, 1, h, m).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
-  };
+  const fmtClock = B.fmtClock;
   let formUnits = S.units;
   let confirmTouched = false;
 
@@ -1024,22 +920,9 @@
     const inputs = $('sched-' + kind).querySelectorAll('.sched-row:last-child input');
     if (inputs[1]) inputs[1].focus();
   }
-  function getSched (kind) {
-    if (S.sched && Array.isArray(S.sched[kind]) && S.sched[kind].length) return S.sched[kind];
-    return S[kind] != null ? [{ t: '00:00', v: Number(S[kind]) }] : []; // older single-value settings
-  }
-  function schedIndexAt (list, date) {
-    const hhmm = String(date.getHours()).padStart(2, '0') + ':' + String(date.getMinutes()).padStart(2, '0');
-    let idx = 0;
-    list.forEach((x, i) => { if (x.t <= hhmm) idx = i; });
-    return idx;
-  }
-  function valueNow (kind, date) {
-    const list = getSched(kind);
-    if (!list.length) return null;
-    const i = schedIndexAt(list, date || new Date());
-    return { v: Number(list[i].v), from: list[i].t, multi: list.length > 1 };
-  }
+  function getSched (kind) { return B.getSched(S, kind); }
+  const schedIndexAt = B.schedIndexAt;
+  function valueNow (kind, date) { return B.valueAt(S, kind, date || new Date()); }
 
   function numOrNull (v) { const n = Number(v); return v === '' || v == null || isNaN(n) ? null : n; }
   function readSettingsForm () {
