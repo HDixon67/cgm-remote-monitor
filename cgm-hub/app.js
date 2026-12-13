@@ -333,6 +333,34 @@
     return normEntries(ecache.list.filter((e) => e.t >= a && e.t < b).map((e) => ({ sgv: e.mg, date: e.t })), keepMasked);
   }
 
+  // ---------- doses, food and notes kept on the phone ----------
+  // So a Nightscout outage shows the last known logs instead of an empty On Board.
+  const TCACHE = 'gq.trs.v1';
+  let tcacheAt = 0; // when the kept logs were last downloaded
+  function loadTCache () {
+    try {
+      const x = JSON.parse(localStorage.getItem(TCACHE) || 'null');
+      if (!x || x.url !== S.url || !Array.isArray(x.l)) return null;
+      tcacheAt = Number(x.at) || 0;
+      return x.l.filter((t) => Date.now() - treatmentTime(t) < 36 * HOUR);
+    } catch (e) { return null; }
+  }
+  function saveTCache (raw) {
+    if (S.demo || !S.url) return;
+    tcacheAt = Date.now();
+    try { localStorage.setItem(TCACHE, JSON.stringify({ url: S.url, at: tcacheAt, l: raw })); } catch (e) { /* the app still works, it just can't show logs during an outage */ }
+  }
+  // true while the last download from Nightscout failed (server down or no signal)
+  let nsDown = false;
+  function renderNsDown () {
+    const el = $('ns-down');
+    if (!el) return;
+    el.hidden = !nsDown || S.demo;
+    if (el.hidden) return;
+    const when = tcacheAt ? ' Doses and food are from ' + clockTime(tcacheAt) + '.' : '';
+    $('ns-down-text').textContent = 'Nightscout isn’t answering right now. Showing what’s kept on this phone.' + when + ' Your data is safe.';
+  }
+
   async function fetchAll (force) {
     if (S.demo) {
       if (!demoStore) demoStore = makeDemo();
@@ -347,16 +375,25 @@
     const now = Date.now();
     // only what's new since the last download (the phone keeps the rest), at most 26 h back
     const since = Math.max(now - 26 * HOUR, ecache && ecache.url === S.url && allEntries.length ? ecache.to - 30 * MIN : 0);
-    const [ents, trs] = await Promise.all([
+    // readings and logs are separate: one failing must not hide the other
+    const [er, tr] = await Promise.allSettled([
       apiGet('/api/v1/entries/sgv.json', { 'find[date][$gte]': String(since), count: '3000' }),
       apiGet('/api/v1/treatments.json', { 'find[created_at][$gte]': new Date(now - 36 * HOUR).toISOString(), count: '500' }),
     ]);
-    // merge recent into the 14-day set
-    addToCache(ents, since, now);
-    allEntries = mergeEntries(normAll(ents), since, now);
-    syncMasks(trs);
+    if (er.status === 'fulfilled') {
+      // merge recent into the 14-day set
+      addToCache(er.value, since, now);
+      allEntries = mergeEntries(normAll(er.value), since, now);
+    }
+    if (tr.status === 'fulfilled') {
+      syncMasks(tr.value);
+      treatments = normTreatments(tr.value);
+      saveTCache(tr.value);
+    }
     applyMasks();
-    treatments = normTreatments(trs);
+    const failed = er.status === 'rejected' ? er.reason : tr.status === 'rejected' ? tr.reason : null;
+    nsDown = !!failed && !/said no/.test(failed.message || '');
+    if (failed) throw failed; // keep what's already shown (from the phone) and say so
     // 2. the 14-day history (chart, tiles, stats) in the background, at most once an hour.
     // It can be big (old 1-minute Libre data), so nothing waits for it.
     if (!historyBusy && (force === 'all' || !lastLongFetch || now - lastLongFetch > HOUR)) {
@@ -1112,7 +1149,7 @@
 
   // ---------- refresh loop ----------
   function renderAll () {
-    renderHero(); renderOnBoard(); renderTiles(); renderChart();
+    renderNsDown(); renderHero(); renderOnBoard(); renderTiles(); renderChart();
     if (!$('view-calc').hidden) renderCalc();
     if (!$('view-log').hidden) renderLogList();
     runHooks('render');
@@ -1129,7 +1166,8 @@
       await fetchAll(force);
       $('last-sync').textContent = (S.demo ? 'Demo mode · ' : '') + 'Updated ' + clockTime(Date.now());
     } catch (e) {
-      $('last-sync').textContent = '⚠️ ' + e.message;
+      if (e instanceof TypeError || /error 5\d\d/.test(e.message || '')) nsDown = true;
+      $('last-sync').textContent = '⚠️ ' + (nsDown ? 'Nightscout isn’t answering. Trying again every minute.' : e.message);
       if (!S.url && !S.demo) { $('bg-status-text').textContent = 'Not connected'; }
     }
     renderAll();
@@ -1278,7 +1316,7 @@
       if (next.low >= next.high) { showMsg(msg, 'The low line must be below the high line.', 'warn'); return; }
       const changedSource = next.url !== S.url || next.token !== S.token || next.demo !== S.demo;
       S = next; saveSettings();
-      if (changedSource) { entries = []; allEntries = []; treatments = []; demoStore = null; lastLongFetch = 0; ecache = null; try { localStorage.removeItem(ECACHE); } catch (e) { /* ignore */ } }
+      if (changedSource) { entries = []; allEntries = []; treatments = []; demoStore = null; lastLongFetch = 0; ecache = null; tcacheAt = 0; nsDown = false; try { localStorage.removeItem(ECACHE); localStorage.removeItem(TCACHE); } catch (e) { /* ignore */ } }
       if (msg === 'ns-msg') showMsg(msg, changedSource ? '✅ Saved. Connecting…' : '✅ Saved.', 'ok');
       else showMsg(msg, S.confirmed ? '✅ Saved.' : '✅ Saved. To use the calculator, tick “I’ve checked these numbers” and Save again.', S.confirmed ? 'ok' : 'warn');
       fillSettingsForm();
@@ -1295,7 +1333,9 @@
     go(first);
     loadECache();
     const kept = cachedEntries(Date.now() - 14 * DAY, Date.now() + MIN, true);
-    if (kept && kept.length) { allEntries = kept; applyMasks(); try { renderAll(); } catch (e) { /* drawn again after the refresh */ } }
+    const keptTrs = loadTCache();
+    if (keptTrs && keptTrs.length) { syncMasks(keptTrs); treatments = normTreatments(keptTrs); }
+    if ((kept && kept.length) || (keptTrs && keptTrs.length)) { if (kept && kept.length) allEntries = kept; applyMasks(); try { renderAll(); } catch (e) { /* drawn again after the refresh */ } }
     refresh(true);
     startLoop();
   }
